@@ -3901,33 +3901,60 @@
 
   // Mensagem agrupada: todas as prestações em dívida de um cliente (igual ao gateway/Android).
   // poupanca = saldo do cofre do cliente (se tiver, a mensagem diz quanto tem guardado)
+  // Texto próximo e claro, como escrito por uma pessoa, e adaptado à situação do cliente (igual ao Android e ao gateway):
+  // vence hoje / por vencer, atraso curto ou longo, só multa, vários valores, dívida total e poupança.
   function mensagemCobrancaGrupo(prest, dividaTotal, poupanca) {
     const hoje = R.hojeISO();
     const ps = [...prest].sort((a, b) => (a.vencimento || "").localeCompare(b.vencimento || "") || a.numero - b.numero);
-    let total = 0, multas = 0, atraso = false, n = 0; const linhas = [];
+    const soMultaDe = (p) => R.multaPrestacao(p, hoje) > 0.005 && Number(p.valorPago || 0) >= Number(p.valor || 0) - 0.005;
+    let total = 0, multas = 0, maxDias = 0, soMulta = 0, multaACrescer = false;
     for (const p of ps) {
-      n++;
-      const m = R.multaPrestacao(p, hoje), falta = R.emFalta(p, hoje), dd = R.diasAtraso(p.vencimento, hoje);
-      total += falta; multas += m; if (dd > 0) atraso = true;
-      if (n > 3) continue;
-      let l = `- ${p.numero}a prest. (emp. ${p.emprestimoId}), `;
-      if (dd > 0) l += `venceu ${R.data(p.vencimento).slice(0, 5)} (${dd} dia${dd !== 1 ? "s" : ""} atraso)`;
-      else if (p.vencimento === hoje) l += "vence HOJE";
-      else l += `vence ${R.data(p.vencimento).slice(0, 5)}`;
-      l += ": " + R.mt(falta); if (m > 0) l += " c/ multa " + R.mt(m);
-      linhas.push(l);
+      const dd = R.diasAtraso(p.vencimento, hoje);
+      total += R.emFalta(p, hoje); multas += R.multaPrestacao(p, hoje); maxDias = Math.max(maxDias, dd);
+      if (soMultaDe(p)) soMulta++; else if (dd > 0 && p.multaCongelada == null) multaACrescer = true;
     }
-    if (n > 3) linhas.push(`- e mais ${n - 3} valor(es) em atraso`);
-    const qt = ps.length;
-    let t = `Caro(a) ${ps[0].nomeCliente},\nKubatsira Microcredito informa que tem ${qt === 1 ? "1 prestacao" : qt + " prestacoes"} em divida:\n`;
-    t += linhas.join("\n") + "\n";
-    t += "TOTAL A PAGAR: " + R.mt(total);
-    if (multas > 0) t += " (inclui multas de " + R.mt(multas) + ")";
-    t += "\n";
-    if (dividaTotal > total + 0.5) t += "Divida total (com prestacoes por vencer): " + R.mt(dividaTotal) + "\n";
-    t += linhaPoupanca(poupanca || 0);
-    t += atraso ? "Regularize o pagamento o mais breve possivel. Obrigado." : "Obrigado.";
-    return t;
+    const tudoMulta = soMulta === ps.length;
+    const dm = (iso) => R.data(iso).slice(0, 5);
+    let t = saudacaoSms(ps[0].nomeCliente) + "\nAqui e a Kubatsira Microcredito. ";
+    if (ps.length === 1) {
+      const p = ps[0], dd = R.diasAtraso(p.vencimento, hoje);
+      const qual = `a sua ${p.numero}a prestacao (emprestimo n. ${p.emprestimoId})`;
+      if (tudoMulta) t += `Obrigado por ter pago ${qual}! Falta apenas a multa pelo atraso: ${R.mt(total)}.\n`;
+      else {
+        if (dd > 0) t += `Lembramos que ${qual} venceu a ${dm(p.vencimento)} e ja tem ${dd} dia${dd === 1 ? "" : "s"} de atraso.\n`;
+        else if (p.vencimento === hoje) t += `Passamos para lembrar que ${qual} vence hoje.\n`;
+        else t += `Passamos para lembrar que ${qual} vence a ${dm(p.vencimento)}.\n`;
+        t += "Valor a pagar: " + R.mt(total) + (multas > 0 ? ` (inclui ${R.mt(multas)} de multa)` : "") + ".\n";
+      }
+    } else {
+      t += tudoMulta ? "Obrigado por ter pago as suas prestacoes! Faltam apenas as multas pelo atraso:\n" : `Tem ${ps.length} valores por pagar:\n`;
+      ps.slice(0, 3).forEach((p) => {
+        const dd = R.diasAtraso(p.vencimento, hoje);
+        if (soMultaDe(p)) t += `- multa da ${p.numero}a prestacao (emp. ${p.emprestimoId}): `;
+        else t += `- ${p.numero}a prestacao (emp. ${p.emprestimoId}), ` + (dd > 0 ? `${dd} dia${dd === 1 ? "" : "s"} de atraso: ` : p.vencimento === hoje ? "vence hoje: " : `vence a ${dm(p.vencimento)}: `);
+        t += R.mt(R.emFalta(p, hoje)) + "\n";
+      });
+      if (ps.length > 3) t += `- e mais ${ps.length - 3} ${ps.length - 3 === 1 ? "valor" : "valores"}\n`;
+      t += "Total a pagar: " + R.mt(total) + (multas > 0 && !tudoMulta ? ` (inclui ${R.mt(multas)} de multa)` : "") + ".\n";
+    }
+    if (dividaTotal > total + 0.5) t += `Contando com as prestacoes que ainda vao vencer, falta pagar ${R.mt(dividaTotal)} ao todo.\n`;
+    if ((poupanca || 0) > 0.005) t += `Lembramos que tem ${R.mt(poupanca)} guardados na sua poupanca.\n`;
+    return t + fechoSms(maxDias, tudoMulta, multaACrescer);
+  }
+  // "Ola Venancia, bom dia!" (primeiro nome + saudação da hora)
+  function saudacaoSms(nome) {
+    const pn = String(nome || "").trim().split(/\s+/)[0] || "", h = new Date().getHours();
+    return "Ola" + (pn ? " " + pn : "") + ", " + (h < 12 ? "bom dia" : h < 18 ? "boa tarde" : "boa noite") + "!";
+  }
+  // Fim adaptado: em dia → simpático; só multa → leve; até 7 dias → delicado; 8-30 → mais firme; >30 → firme, oferece ajuda
+  function fechoSms(maxDias, soMulta, multaACrescer) {
+    let pedido;
+    if (soMulta) pedido = "Pedimos que a regularize logo que possivel.";
+    else if (maxDias <= 0) pedido = "Contamos consigo!";
+    else if (maxDias <= 7) pedido = multaACrescer ? "Pedimos que regularize logo que possivel, para nao acumular mais multa." : "Pedimos que regularize logo que possivel.";
+    else if (maxDias <= 30) pedido = "Pedimos que regularize com urgencia" + (multaACrescer ? ", porque a multa continua a aumentar." : ".");
+    else return "E muito importante regularizar o quanto antes. Se esta com alguma dificuldade, fale connosco: juntos encontramos uma solucao.\nObrigado pela confianca!";
+    return pedido + "\nQualquer duvida, fale connosco. Obrigado pela confianca!";
   }
 
   // ---------- Aviso das mensagens de cobrança nas horas marcadas (08:00, 12:00, 14:00) ----------
@@ -4062,16 +4089,8 @@
 
   // Texto da cobrança (uma prestação).
   function mensagemCobranca(p, poupanca) {
-    const hoje = R.hojeISO();
-    const atraso = R.diasAtraso(p.vencimento, hoje);
-    const falta = R.emFalta(p, hoje);
-    let m = `Kubatsira: Ola ${primeiroNome(p.nomeCliente)}, `;
-    if (atraso > 0) m += `a sua ${p.numero}a prestacao (emprestimo n. ${p.emprestimoId}) venceu em ${R.data(p.vencimento)} e tem ${atraso} dia(s) de atraso. `;
-    else m += `a sua ${p.numero}a prestacao (emprestimo n. ${p.emprestimoId}) vence em ${R.data(p.vencimento)}. `;
-    m += `Valor a pagar: ${R.mt(falta)}${p.multaCongelada || atraso > 0 ? " (inclui multa)" : ""}. `;
-    if (poupanca > 0.005) m += `Tem ${R.mt(poupanca)} guardados na sua poupanca. `;
-    m += "Por favor regularize. Obrigado.";
-    return m;
+    // O mesmo texto da mensagem agrupada, para uma prestação
+    return mensagemCobrancaGrupo([p], 0, poupanca || 0);
   }
   const curto = (cat) => ({ PRESTACAO: "Pagamento", DESEMBOLSO: "Desembolso", CAPITAL: "Entrada de capital", DESPESA: "Despesa", POUPANCA: "Poupança" }[cat] || cat || "Movimento");
 

@@ -117,35 +117,62 @@ def saldos_poupanca():
         return {}
 
 def mensagem(prest, divida_total, poupanca=decimal.Decimal("0")):
+    # Texto proximo e claro, adaptado a situacao do cliente (igual a app Android e a web)
     prest = sorted(prest, key=lambda p: (p["venc"] or HOJE, p["numero"]))
+    def so_multa(p):
+        return multa_prest(p) > decimal.Decimal("0.005") and decimal.Decimal(str(p["pago"] or 0)) >= decimal.Decimal(str(p["valor"])) - decimal.Decimal("0.005")
     total = decimal.Decimal("0.00"); multas = decimal.Decimal("0.00")
-    atraso = False; linhas = []; n = 0
+    max_dias = 0; n_so_multa = 0; multa_a_crescer = False
     for p in prest:
-        n += 1
-        m = multa_prest(p); falta = em_falta(p); dd = dias_atraso(p["venc"])
-        total += falta; multas += m
-        if dd > 0: atraso = True
-        if n > 3: continue
-        linha = f"- {p['numero']}a prest. (emp. {p['emp']}), "
-        if dd > 0: linha += f"venceu {p['venc'].strftime('%d/%m')} ({dd} dia{'s' if dd != 1 else ''} atraso)"
-        elif p["venc"] == HOJE: linha += "vence HOJE"
-        else: linha += f"vence {p['venc'].strftime('%d/%m')}"
-        linha += ": " + mt(falta)
-        if m > 0: linha += " c/ multa " + mt(m)
-        linhas.append(linha)
-    if n > 3: linhas.append(f"- e mais {n-3} valor(es) em atraso")
-    qt = len(prest)
-    txt = f"Caro(a) {prest[0]['nome']},\n{MARCA} informa que tem {'1 prestacao' if qt==1 else str(qt)+' prestacoes'} em divida:\n"
-    txt += "\n".join(linhas) + "\n"
-    txt += "TOTAL A PAGAR: " + mt(total)
-    if multas > 0: txt += " (inclui multas de " + mt(multas) + ")"
-    txt += "\n"
+        dd = dias_atraso(p["venc"])
+        total += em_falta(p); multas += multa_prest(p); max_dias = max(max_dias, dd)
+        if so_multa(p): n_so_multa += 1
+        elif dd > 0 and p["multa_congelada"] is None: multa_a_crescer = True
+    tudo_multa = n_so_multa == len(prest)
+    dm = lambda d: d.strftime("%d/%m")
+    pn = (prest[0]["nome"] or "").split()
+    h = AGORA_MZ.hour
+    txt = "Ola" + (" " + pn[0] if pn else "") + ", " + ("bom dia" if h < 12 else "boa tarde" if h < 18 else "boa noite") + "!\n"
+    txt += "Aqui e a Kubatsira Microcredito. "
+    if len(prest) == 1:
+        p = prest[0]; dd = dias_atraso(p["venc"])
+        qual = f"a sua {p['numero']}a prestacao (emprestimo n. {p['emp']})"
+        if tudo_multa:
+            txt += f"Obrigado por ter pago {qual}! Falta apenas a multa pelo atraso: {mt(total)}.\n"
+        else:
+            if dd > 0: txt += f"Lembramos que {qual} venceu a {dm(p['venc'])} e ja tem {dd} dia{'s' if dd != 1 else ''} de atraso.\n"
+            elif p["venc"] == HOJE: txt += f"Passamos para lembrar que {qual} vence hoje.\n"
+            else: txt += f"Passamos para lembrar que {qual} vence a {dm(p['venc'])}.\n"
+            txt += "Valor a pagar: " + mt(total) + (f" (inclui {mt(multas)} de multa)" if multas > 0 else "") + ".\n"
+    else:
+        txt += ("Obrigado por ter pago as suas prestacoes! Faltam apenas as multas pelo atraso:\n" if tudo_multa
+                else f"Tem {len(prest)} valores por pagar:\n")
+        for p in prest[:3]:
+            dd = dias_atraso(p["venc"])
+            if so_multa(p): txt += f"- multa da {p['numero']}a prestacao (emp. {p['emp']}): "
+            else:
+                txt += f"- {p['numero']}a prestacao (emp. {p['emp']}), "
+                txt += (f"{dd} dia{'s' if dd != 1 else ''} de atraso: " if dd > 0 else "vence hoje: " if p["venc"] == HOJE else f"vence a {dm(p['venc'])}: ")
+            txt += mt(em_falta(p)) + "\n"
+        if len(prest) > 3:
+            r = len(prest) - 3; txt += f"- e mais {r} {'valor' if r == 1 else 'valores'}\n"
+        txt += "Total a pagar: " + mt(total) + (f" (inclui {mt(multas)} de multa)" if multas > 0 and not tudo_multa else "") + ".\n"
     if divida_total > total + decimal.Decimal("0.5"):
-        txt += "Divida total (com prestacoes por vencer): " + mt(divida_total) + "\n"
+        txt += f"Contando com as prestacoes que ainda vao vencer, falta pagar {mt(divida_total)} ao todo.\n"
     if poupanca and poupanca > decimal.Decimal("0.005"):
-        txt += "Tem " + mt(poupanca) + " guardados na sua poupanca.\n"
-    txt += "Regularize o pagamento o mais breve possivel. Obrigado." if atraso else "Obrigado."
-    return txt
+        txt += f"Lembramos que tem {mt(poupanca)} guardados na sua poupanca.\n"
+    # Fim adaptado: em dia, so multa, ate 7 dias, 8-30 dias, mais de 30 dias
+    if tudo_multa: pedido = "Pedimos que a regularize logo que possivel."
+    elif max_dias <= 0: pedido = "Contamos consigo!"
+    elif max_dias <= 7:
+        pedido = ("Pedimos que regularize logo que possivel, para nao acumular mais multa." if multa_a_crescer
+                  else "Pedimos que regularize logo que possivel.")
+    elif max_dias <= 30:
+        pedido = "Pedimos que regularize com urgencia" + (", porque a multa continua a aumentar." if multa_a_crescer else ".")
+    else:
+        return txt + ("E muito importante regularizar o quanto antes. Se esta com alguma dificuldade, fale connosco: "
+                      "juntos encontramos uma solucao.\nObrigado pela confianca!")
+    return txt + pedido + "\nQualquer duvida, fale connosco. Obrigado pela confianca!"
 
 # ---------- Telefone ----------
 def telefone_internacional(tel):
