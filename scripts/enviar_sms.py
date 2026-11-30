@@ -288,6 +288,15 @@ def main():
     for p in cobrancas:
         por_cliente.setdefault(p["cliente_id"], []).append(p)
 
+    # Clientes desligados em "Quem recebe alertas" (PC ou web): clientes.sms_alerta = FALSE
+    try:
+        sem_alerta = {int(r["id"]) for r in neon("SELECT id FROM clientes WHERE sms_alerta = FALSE")}
+    except Exception:
+        sem_alerta = set()
+    for cid in list(por_cliente):
+        if cid in sem_alerta:
+            print("  SEM ALERTAS (desligado): %s" % por_cliente[cid][0]["nome"]); del por_cliente[cid]
+
     poupanca = saldos_poupanca()
     enviados = falhados = pulados = 0
     for cid, prest in por_cliente.items():

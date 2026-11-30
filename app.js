@@ -2832,10 +2832,12 @@
     // No iPhone não há envio automático: abre a app Mensagens já preenchida, um cliente de cada vez
     const btnTodos = pode("COBRANCAS") ? `<button class="btn" id="sms-todos" style="margin-bottom:14px">${ic("sms", 16)} Enviar SMS a todos os que estão a dever</button>` : "";
     const btnLimparSms = (pode("SMS_AUTOMATICO") ? `<button class="btn" id="sms-recado" style="margin:0 0 10px;background:var(--roxo)">✉ Recado aos clientes</button>` : "")
+      + (pode("SMS_AUTOMATICO") ? `<button class="btn secundario" id="sms-alertas" style="margin:0 0 10px">🔔 Quem recebe alertas</button>` : "")
       + (pode("SMS_AUTOMATICO") ? `<button class="btn secundario" id="sms-limpar" style="margin:0 0 14px;color:var(--vermelho)">🧹 Limpar histórico de SMS</button>` : "");
     const ligar = () => {
       if ($("sms-todos")) $("sms-todos").onclick = () => cobrarTodos();
       if ($("sms-recado")) $("sms-recado").onclick = escreverRecadoSms;
+      if ($("sms-alertas")) $("sms-alertas").onclick = escolherClientesAlerta;
       if ($("sms-limpar")) $("sms-limpar").onclick = limparHistoricoSms;
     };
     const hojeS = R.hojeISO(), dS = (n) => R.somaDias(hojeS, n);
@@ -2888,6 +2890,50 @@
 
   // Recado aos clientes por SMS (como no PC e no Android): escolher o grupo (ou marcar um a um) e escrever o texto.
   // Fica na fila e sai pelo telemóvel de envio ou pelo envio automático pela Internet.
+  // Quem recebe os SMS de alerta (cobrança automática e "a todos"): ligado = recebe. Grava em clientes.sms_alerta,
+  // por isso vale também no computador, no telemóvel de envio e no envio pela Internet.
+  async function escolherClientesAlerta() {
+    if (!pode("SMS_AUTOMATICO")) return;
+    abrirFolha(`<h3>Quem recebe alertas</h3><div class="sub">SMS de cobrança</div>${spinner}`);
+    let clientes = [];
+    try { clientes = await Dados.smsClientesAlerta(); }
+    catch (e) { toast(e.message, true); fecharFolha(); return; }
+    const recebe = new Map(clientes.map((c) => [c.id, c.alerta]));
+    abrirFolha(`<h3>Quem recebe alertas</h3><div class="sub">Marcado = recebe os SMS de cobrança (automáticos e «a todos»). Desmarque quem não deve receber mais.</div>
+      <div class="campo"><label>Procurar</label><input id="al-q" type="search" placeholder="Nome ou telefone"></div>
+      <div class="btn-linha" style="margin:0 0 8px"><button class="btn secundario" id="al-todos">Marcar todos</button><button class="btn secundario" id="al-nenhum">Desmarcar todos</button></div>
+      <div class="cartao" id="al-lista" style="box-shadow:none;background:var(--fundo);max-height:300px;overflow:auto;padding:8px 12px">
+        ${clientes.map((c) => `<label data-q="${esc((c.nome + " " + c.telefone).toLowerCase())}" style="display:flex;align-items:center;gap:10px;padding:6px 0;font-size:.9rem;cursor:pointer">
+          <input type="checkbox" class="al-c" value="${c.id}" ${c.alerta ? "checked" : ""} style="width:18px;height:18px;flex:none"> <span style="flex:1">${esc(c.nome)}</span>
+          <span style="color:var(--texto-suave);font-size:.8rem">${esc(c.telefone || "sem telefone")}</span></label>`).join("") || `<p class="sub">Não há clientes.</p>`}
+      </div>
+      <div class="sub" id="al-qtd" style="margin:6px 0 10px"></div>
+      <div class="erro-msg" id="al-erro"></div>
+      <button class="btn" id="al-ok">Guardar</button>`);
+    const caixas = () => [...document.querySelectorAll("#al-lista .al-c")];
+    const contar = () => { const sim = caixas().filter((x) => x.checked).length; $("al-qtd").textContent = `${sim} de ${clientes.length} recebem alertas · ${clientes.length - sim} não recebem`; };
+    const visiveis = () => caixas().filter((x) => x.closest("label").style.display !== "none");
+    caixas().forEach((x) => x.onchange = contar);
+    $("al-q").oninput = () => { const q = $("al-q").value.trim().toLowerCase();
+      document.querySelectorAll("#al-lista label").forEach((l) => { l.style.display = !q || l.dataset.q.includes(q) ? "flex" : "none"; }); };
+    $("al-todos").onclick = () => { visiveis().forEach((x) => x.checked = true); contar(); };
+    $("al-nenhum").onclick = () => { visiveis().forEach((x) => x.checked = false); contar(); };
+    contar();
+    $("al-ok").onclick = async () => {
+      const mudancas = caixas().map((x) => ({ id: Number(x.value), alerta: x.checked })).filter((m) => recebe.get(m.id) !== m.alerta);
+      if (!mudancas.length) { fecharFolha(); return; }
+      $("al-ok").disabled = true;
+      try {
+        await Dados.smsDefinirAlertas(mudancas);
+        const desl = mudancas.filter((m) => !m.alerta).length;
+        Promise.resolve(Dados.registarAcesso("MENSAGEM", S.user.utilizador, S.user.id, S.user.perfil,
+          "Alterou quem recebe SMS de alerta: " + desl + " deixaram de receber, " + (mudancas.length - desl) + " voltaram a receber")).catch(() => {});
+        fecharFolha(); toast("Guardado. Vale já no computador, na web e no telemóvel de envio.");
+        setTimeout(verificarAvisoSms, 800);
+      } catch (e) { $("al-erro").textContent = e.message; $("al-ok").disabled = false; }
+    };
+  }
+
   async function escreverRecadoSms() {
     abrirFolha(`<h3>Recado aos clientes</h3><div class="sub">Por SMS</div>${spinner}`);
     let clientes = [];
@@ -3931,9 +3977,9 @@
     try {
       if (Date.now() - smsAutoCache.quando > 10 * 60 * 1000) smsAutoCache = { quando: Date.now(), ligado: await Dados.smsAutomaticoAtivo() };
       if (smsAutoCache.ligado) { botaoSms(0); return; }   // o envio automático trata disso
-      const [cobr, ja] = await Promise.all([Dados.listarCobrancas(hoje), Dados.smsJaEnviados(hoje, turno)]);
+      const [cobr, ja, semAlerta] = await Promise.all([Dados.listarCobrancas(hoje), Dados.smsJaEnviados(hoje, turno), Dados.smsSemAlerta()]);
       if (!S.user) { botaoSms(0); return; }
-      const clientes = new Set(cobr.filter((p) => p.telefoneCliente && !ja.has(p.clienteId)).map((p) => p.clienteId));
+      const clientes = new Set(cobr.filter((p) => p.telefoneCliente && !ja.has(p.clienteId) && !semAlerta.has(p.clienteId)).map((p) => p.clienteId));
       botaoSms(clientes.size, turno);
       // O aviso grande abre uma vez por horário (e não por cima de outra folha aberta)
       if (!clientes.size || avisoAberto || $("fundo-escuro").classList.contains("aberto")) return;
@@ -3971,13 +4017,14 @@
     toast("A preparar as cobranças…");
     const hoje = R.hojeISO();
     if (turno == null) turno = turnoAtual() || 0;   // 8, 12, 14 (ou 0 = fora do horário)
-    let cobr, todas, jaEnviados;
+    let cobr, todas, jaEnviados, semAlerta;
     let pouMapa = new Map();
-    try { [cobr, todas, jaEnviados, pouMapa] = await Promise.all([Dados.listarCobrancas(hoje), Dados.listarPorPagar(), Dados.smsJaEnviados(hoje, turno), saldosPoupanca()]); }
+    try { [cobr, todas, jaEnviados, pouMapa, semAlerta] = await Promise.all([Dados.listarCobrancas(hoje), Dados.listarPorPagar(), Dados.smsJaEnviados(hoje, turno), saldosPoupanca(), Dados.smsSemAlerta()]); }
     catch (e) { toast(e.message, true); return; }
     const divida = {}; todas.forEach((p) => divida[p.clienteId] = (divida[p.clienteId] || 0) + R.emFalta(p, hoje));
     const grupos = {}; cobr.forEach((p) => { (grupos[p.clienteId] = grupos[p.clienteId] || []).push(p); });
-    const lista = Object.keys(grupos).filter((cid) => !jaEnviados.has(Number(cid))).map((cid) => {
+    // Quem foi desligado em "Quem recebe alertas" (PC ou web) não entra
+    const lista = Object.keys(grupos).filter((cid) => !jaEnviados.has(Number(cid)) && !semAlerta.has(Number(cid))).map((cid) => {
       const ps = grupos[cid];
       return { clienteId: Number(cid), nome: ps[0].nomeCliente, tel: ps[0].telefoneCliente,
         texto: mensagemCobrancaGrupo(ps, divida[cid] || 0, pouMapa.get(Number(cid)) || 0),

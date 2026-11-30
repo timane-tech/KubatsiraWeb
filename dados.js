@@ -98,6 +98,26 @@ const Dados = (() => {
         .map((r) => Number(r.cliente_id)));
     } catch (e) { return new Set(); }
   }
+  // Quem NÃO recebe os SMS de alerta (clientes.sms_alerta = FALSE). Vale em todos os sistemas (PC, web, telemóvel, Internet).
+  // Base antiga sem a coluna: ninguém está excluído.
+  async function smsSemAlerta() {
+    try { return new Set((await DB.consultar("SELECT id FROM clientes WHERE sms_alerta = FALSE")).map((r) => Number(r.id))); }
+    catch (e) { return new Set(); }
+  }
+  // Todos os clientes com a indicação se recebem alertas: [{ id, nome, telefone, alerta }]
+  async function smsClientesAlerta() {
+    await DB.executar("ALTER TABLE clientes ADD COLUMN IF NOT EXISTS sms_alerta BOOLEAN NOT NULL DEFAULT TRUE");
+    return (await DB.consultar("SELECT c.id, c.nome, COALESCE(u.telefone, '') AS telefone, COALESCE(c.sms_alerta, TRUE) AS alerta " +
+      "FROM clientes c LEFT JOIN usuarios u ON u.id = c.usuario_id ORDER BY c.nome"))
+      .map((r) => ({ id: Number(r.id), nome: r.nome || "", telefone: r.telefone || "", alerta: r.alerta === true || r.alerta === "t" || r.alerta === "true" }));
+  }
+  // mudancas = [{ id, alerta }]
+  async function smsDefinirAlertas(mudancas) {
+    if (!mudancas.length) return 0;
+    await DB.lote(mudancas.map((m) => ({ sql: "UPDATE clientes SET sms_alerta = ?::boolean WHERE id = ?::int", params: [!!m.alerta, m.id] })));
+    DB.limparCache();
+    return mudancas.length;
+  }
   async function registarSmsManual(diaISO, turno, clienteId, nome, telefone, valor, texto, quem) {
     try {
       await DB.executar("INSERT INTO sms_cobranca (dia, turno, cliente_id, nome, telefone, valor, texto, enviado_em, enviado_por, automatico) " +
@@ -1793,7 +1813,7 @@ const Dados = (() => {
   }
 
   return {
-    autenticar, obterUtilizador, idAdminPrincipal, registarAcesso, senhaCorreta, ultimaGarantia, smsJaEnviados, registarSmsManual, avisarEntradaBloqueada, balanco, cobrancasPrevistas, topClientes,
+    autenticar, obterUtilizador, idAdminPrincipal, registarAcesso, senhaCorreta, ultimaGarantia, smsJaEnviados, registarSmsManual, smsSemAlerta, smsClientesAlerta, smsDefinirAlertas, avisarEntradaBloqueada, balanco, cobrancasPrevistas, topClientes,
     graficoEntradasSaidas, graficoEvolucaoCaixa,
     listarClientes, listarEmprestimos, listarPorPagar, listarCobrancas, listarPorEmprestimo, listarPagas,
     movimentosPeriodo,
