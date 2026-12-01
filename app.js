@@ -639,7 +639,7 @@
     if (S.user) Dados.registarAcesso("SAIDA", S.user.utilizador, S.user.id, S.user.perfil, (motivo || "Saiu") + " · web");
     S.user = null; S.perms = new Set();
     apagarSessao();
-    try { sessionStorage.removeItem("kub_ident"); } catch (e) {}
+    try { sessionStorage.removeItem("kub_ident"); sessionStorage.removeItem("kub_sitio"); sessionStorage.removeItem("kub_filtros"); } catch (e) {}
     $("barra-inferior").classList.remove("escondida");
     fecharFolha();
     verLogin();
@@ -755,6 +755,50 @@
     else if (antes && !t.value && sitio.yAntesBusca != null) { const y = sitio.yAntesBusca; sitio.yAntesBusca = null; irParaY(y); }
     t.dataset.antes = t.value;
   }, true);
+
+  // ---------- Recarregar a página (refresh) volta com os mesmos dados ----------
+  // Guarda-se (só nesta aba do navegador) o ecrã, a pesquisa escrita, os filtros e a posição; ao recarregar,
+  // retomarSessao reabre o ecrã e isto repõe a pesquisa e a posição.
+  function filtroGuardado(chave, omissao) {
+    try { const f = JSON.parse(sessionStorage.getItem("kub_filtros") || "{}"); return chave in f ? f[chave] : omissao; }
+    catch (e) { return omissao; }
+  }
+  function guardarFiltros() {
+    try {
+      sessionStorage.setItem("kub_filtros", JSON.stringify({ balPer, balDe, balAte, cobSit, cobPer, cobDe, cobAte,
+        cliSit, cliPer, cliDe, cliAte, empPer, empDe, empAte }));
+    } catch (e) {}
+  }
+  function guardarSitio() {
+    if (!S.user) return;
+    const inp = document.querySelector("#conteudo .pesquisa input");
+    try { sessionStorage.setItem("kub_sitio", JSON.stringify({ ecra: S.ecra, busca: inp ? inp.value : "", y: Math.round(window.scrollY) })); } catch (e) {}
+  }
+  let sitioTimer = null;
+  window.addEventListener("scroll", () => { clearTimeout(sitioTimer); sitioTimer = setTimeout(guardarSitio, 300); }, { passive: true });
+  document.addEventListener("input", (e) => { if (e.target && e.target.closest && e.target.closest("#conteudo .pesquisa")) { clearTimeout(sitioTimer); sitioTimer = setTimeout(guardarSitio, 200); } });
+  document.addEventListener("click", (e) => { if (e.target && e.target.closest && e.target.closest(".chip")) setTimeout(guardarFiltros, 0); }, true);
+  window.addEventListener("pagehide", () => { guardarFiltros(); guardarSitio(); });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") { guardarFiltros(); guardarSitio(); } });
+
+  // Depois de recarregar: repõe a pesquisa e a posição do ecrã que estava aberto
+  function reporSitioDepoisDeRecarregar() {
+    let g = null;
+    try { g = JSON.parse(sessionStorage.getItem("kub_sitio") || "null"); } catch (e) {}
+    if (!g || g.ecra !== S.ecra) return;
+    const fim = Date.now() + 5000;
+    const tenta = () => {
+      if (S.ecra !== g.ecra) return;
+      const inp = document.querySelector("#conteudo .pesquisa input");
+      if (g.busca && !inp) { if (Date.now() < fim) setTimeout(tenta, 100); return; }
+      if (inp && g.busca && !inp.value) {
+        inp.value = g.busca; inp.dataset.antes = g.busca;
+        inp.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+      if (g.y > 0) irParaY(g.y);
+    };
+    setTimeout(tenta, 50);
+  }
 
   function navegar(aba) {
     sitio.yAntesBusca = null;
@@ -1183,7 +1227,7 @@
   // ============================================================
   // Período do Balanço: "Geral" = como sempre (situação de hoje, gráficos de 6 meses / 30 dias);
   // com um período, as entradas/saídas, empréstimos, gráficos, top e lançamentos passam a ser desse período.
-  let balPer = 0, balDe = null, balAte = null;
+  let balPer = filtroGuardado("balPer", 0), balDe = filtroGuardado("balDe", null), balAte = filtroGuardado("balAte", null);
   async function verBalanco() {
     mostrar("ecra-app");
     if (!pode("BALANCO")) { toast("Sem permissão.", true); return; }
@@ -1312,7 +1356,7 @@
       ["📅 Escolher datas", cobDe || h, cobAte || h],
     ];
   }
-  let cobSit = 0, cobPer = 0, cobDe = null, cobAte = null;
+  let cobSit = filtroGuardado("cobSit", 0), cobPer = filtroGuardado("cobPer", 0), cobDe = filtroGuardado("cobDe", null), cobAte = filtroGuardado("cobAte", null);
 
   async function verCobrancas() {
     mostrar("ecra-app");
@@ -1519,7 +1563,7 @@
   // ============================================================
   // Como no Android (ListaActivity, modo CLIENTES): pesquisa, 5 filtros, cartões e "+ Registar cliente".
   const SIT_CLIENTE = ["Todos", "Em curso", "Atrasados", "Pagos", "Sem empréstimo"];
-  let cliSit = 0, cliPer = 0, cliDe = null, cliAte = null;   // período pela data de registo do cliente
+  let cliSit = filtroGuardado("cliSit", 0), cliPer = filtroGuardado("cliPer", 0), cliDe = filtroGuardado("cliDe", null), cliAte = filtroGuardado("cliAte", null);   // período pela data de registo do cliente
   function cartaoCliente(cl) {
     let valor = "";
     if (cl.prestacoesEmAtraso > 0) valor = `<div class="cl-valor" style="color:var(--vermelho)">${cl.prestacoesEmAtraso} em atraso</div>`;
@@ -1728,7 +1772,7 @@
   // ECRÃ: EMPRÉSTIMOS / CRÉDITO
   // ============================================================
   // Período pela data do pedido (como o datasPedido do Android) + "Escolher datas"
-  let empPer = 0, empDe = null, empAte = null;
+  let empPer = filtroGuardado("empPer", 0), empDe = filtroGuardado("empDe", null), empAte = filtroGuardado("empAte", null);
   async function verEmprestimos(abaInicial) {
     mostrar("ecra-app");
     const hojeE = R.hojeISO(), dE = (n) => R.somaDias(hojeE, n);
@@ -3872,6 +3916,7 @@
       await entrar(u);
       if (!S.user) return;   // sistema em manutenção (já mostrado)
       if (s.ecra && s.ecra !== S.ecra) navegar(s.ecra);
+      reporSitioDepoisDeRecarregar();
     } catch (e) { apagarSessao(); S.user = null; verLogin(); }
   }
   // A página vai fechar ou ficar escondida: grava a hora do último uso
