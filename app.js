@@ -419,6 +419,21 @@
   const ICON_CADEADO = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2" /> <path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg>';
   const ICON_DIGITAL = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4" /> <path d="M14 13.12c0 2.38 0 6.38-1 8.88" /> <path d="M17.29 21.02c.12-.6.43-2.3.5-3.02" /> <path d="M2 12a10 10 0 0 1 18-6" /> <path d="M2 16h.01" /> <path d="M21.8 16c.2-2 .131-5.354 0-6" /> <path d="M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2" /> <path d="M8.65 22c.21-.66.45-1.32.57-2" /> <path d="M9 6.8a6 6 0 0 1 9 5.2v2" /></svg>';
 
+  // Fundo do ecrã de entrada: notas e moedas a flutuar devagar, desfocadas, por baixo do conteúdo
+  function dinheiroFlutuante() {
+    const nota = (cor) => `<svg viewBox="0 0 120 64" width="100%" height="100%"><rect x="2" y="2" width="116" height="60" rx="8" fill="${cor}"/>` +
+      `<rect x="9" y="9" width="102" height="46" rx="5" fill="none" stroke="rgba(255,255,255,.55)" stroke-width="2"/>` +
+      `<circle cx="60" cy="32" r="13" fill="rgba(255,255,255,.35)"/><text x="60" y="37" text-anchor="middle" font-size="13" font-weight="700" fill="#fff" font-family="sans-serif">MT</text></svg>`;
+    const moeda = `<svg viewBox="0 0 64 64" width="100%" height="100%"><circle cx="32" cy="32" r="29" fill="#e2b13c"/><circle cx="32" cy="32" r="22" fill="none" stroke="rgba(255,255,255,.6)" stroke-width="2.5"/>` +
+      `<text x="32" y="38" text-anchor="middle" font-size="16" font-weight="700" fill="#fff" font-family="sans-serif">MT</text></svg>`;
+    // [esquerda %, largura px, duração s, atraso s, rotação, tipo]
+    const itens = [[4, 92, 22, -3, -18, "v"], [18, 46, 17, -11, 0, "m"], [30, 104, 26, -7, 14, "a"], [46, 40, 19, -2, 0, "m"], [57, 88, 24, -15, -10, "v"],
+      [72, 50, 18, -6, 0, "m"], [82, 98, 27, -19, 20, "a"], [10, 54, 21, -14, 0, "m"], [38, 84, 23, -21, -24, "v"], [64, 36, 16, -9, 0, "m"],
+      [90, 70, 20, -12, 8, "v"], [24, 76, 28, -24, 30, "a"]];
+    return `<div class="login-dinheiro" aria-hidden="true">${itens.map(([x, w, d, t, r, k]) =>
+      `<span style="left:${x}%;width:${w}px;height:${k === "m" ? w : Math.round(w * 0.53)}px;animation-duration:${d}s;animation-delay:${t}s;--rot:${r}deg">${k === "m" ? moeda : nota(k === "v" ? "#2f9e6b" : "#2b7fb8")}</span>`).join("")}</div>`;
+  }
+
   function verLogin() {
     // Primeira utilização neste aparelho: tem de aceitar os Termos e Condições (como na app)
     if (!termosAceites()) { verTermos(true, verLogin); return; }
@@ -427,6 +442,7 @@
     const en = Idioma.emIngles();
     $("ecra-login").innerHTML = `
       <div class="login">
+        ${dinheiroFlutuante()}
         <div class="login-marca">
           <div class="login-idioma"><button id="l-pt" class="${en ? "" : "ativo"}">PT</button><button id="l-en" class="${en ? "ativo" : ""}">EN</button></div>
           <div class="login-logo"><img src="icons/icon-192.png" alt="Kubatsira"><div><div class="nome">Kubatsira</div><div class="micro">MICROCRÉDITO</div></div></div>

@@ -889,3 +889,24 @@ body, .login {
 @media (prefers-reduced-transparency: reduce) {
   .cartao, .item, .kpi, .kpi-card, .barra-inferior { background: var(--cartao); backdrop-filter: none; -webkit-backdrop-filter: none; }
 }
+
+/* Ecrã de entrada: dinheiro a flutuar no fundo, desfocado (por baixo de tudo) */
+.login { position: relative; overflow: hidden; }
+.login > :not(.login-dinheiro) { position: relative; z-index: 1; }
+.login-dinheiro { position: absolute; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+.login-dinheiro span {
+  position: absolute; bottom: -140px; display: block;
+  filter: blur(3.5px); opacity: .42;
+  animation-name: dinheiro-sobe; animation-timing-function: linear; animation-iteration-count: infinite;
+  will-change: transform;
+}
+@keyframes dinheiro-sobe {
+  0%   { transform: translate3d(0, 0, 0) rotate(var(--rot, 0deg)); }
+  50%  { transform: translate3d(18px, -60vh, 0) rotate(calc(var(--rot, 0deg) + 25deg)); }
+  100% { transform: translate3d(-10px, -125vh, 0) rotate(calc(var(--rot, 0deg) + 50deg)); }
+}
+:root[data-tema="escuro"] .login-dinheiro span { opacity: .3; }
+@media (prefers-color-scheme: dark) { :root[data-tema="sistema"] .login-dinheiro span { opacity: .3; } }
+@media (prefers-reduced-motion: reduce) {
+  .login-dinheiro span { animation-play-state: paused; }   /* parado, mas espalhado pelo ecrã */
+}
