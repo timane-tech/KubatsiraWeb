@@ -771,3 +771,118 @@ body:has(.btn-fixo) .btn-topo { bottom: calc(var(--barra) + env(safe-area-inset-
 
 /* Classificação automática do cliente, ao lado do nome */
 .pil-classe { font-size: .7rem; margin-left: 8px; vertical-align: 1px; letter-spacing: .02em; max-width: none; }
+
+/* ==========================================================================
+   Tema "água" (1.1.11): azuis de mar, cartões de vidro e uma onda no cabeçalho.
+   Barra no topo: uma faixa fixa ANTES do conteúdo do cabeçalho, para que a
+   foto de perfil, o título e os botões nunca fiquem tapados pela barra de
+   estado do telemóvel (notch / ilha) nem cortados lá em cima.
+   ========================================================================== */
+:root {
+  --agua-1: #073a57; --agua-2: #0a6890; --agua-3: #11a0bd; --agua-4: #62d3e0;
+  --navy: #0a4d72; --navy-700: #073a57; --navy-300: #3d82a6;
+  --accent: #0a7aa3; --accent-bg: #def2f8; --accent-forte: #0a7aa3;
+  --botao: #0a6890;
+  --fundo: #edf7fb; --cartao: #ffffff; --cinzento-claro: #e2f0f6; --campo: #ffffff;
+  --vidro: rgba(255, 255, 255, .72); --vidro-borda: rgba(255, 255, 255, .85);
+  --borda: rgba(10, 90, 130, .12); --borda-forte: rgba(10, 90, 130, .22);
+  --sombra: 0 1px 2px rgba(7, 58, 87, .05), 0 6px 18px rgba(10, 122, 163, .07);
+  --sombra-flutua: 0 14px 34px rgba(7, 58, 87, .16), 0 1px 2px rgba(7, 58, 87, .06);
+  --barra-topo: 30px;
+  --onda: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 40' preserveAspectRatio='none'%3E%3Cpath d='M0 22 C150 6 300 38 450 22 S750 6 900 22 S1100 36 1200 20 V40 H0Z' fill='%2362d3e0' fill-opacity='.22'/%3E%3Cpath d='M0 30 C200 16 350 42 600 28 S1000 18 1200 30 V40 H0Z' fill='%23ffffff' fill-opacity='.10'/%3E%3C/svg%3E");
+}
+:root[data-tema="escuro"] {
+  --agua-1: #04202f; --agua-2: #073a55; --agua-3: #0b6a8a;
+  --navy: #072f45; --navy-700: #04202f;
+  --accent: #5cc8de; --accent-bg: rgba(92, 200, 222, .13); --accent-forte: #5cc8de; --accent-forte-texto: #04141d;
+  --fundo: #04141d; --cartao: #0b2333; --cinzento-claro: #0f2c3e; --campo: #081c29;
+  --vidro: rgba(13, 42, 60, .66); --vidro-borda: rgba(150, 220, 236, .12);
+  --borda: rgba(150, 220, 236, .10); --borda-forte: rgba(150, 220, 236, .2);
+  --sombra: none; --sombra-flutua: 0 14px 34px rgba(0, 0, 0, .45);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-tema="sistema"] {
+    --agua-1: #04202f; --agua-2: #073a55; --agua-3: #0b6a8a;
+    --navy: #072f45; --navy-700: #04202f;
+    --accent: #5cc8de; --accent-bg: rgba(92, 200, 222, .13); --accent-forte: #5cc8de; --accent-forte-texto: #04141d;
+    --fundo: #04141d; --cartao: #0b2333; --cinzento-claro: #0f2c3e; --campo: #081c29;
+    --vidro: rgba(13, 42, 60, .66); --vidro-borda: rgba(150, 220, 236, .12);
+    --borda: rgba(150, 220, 236, .10); --borda-forte: rgba(150, 220, 236, .2);
+    --sombra: none; --sombra-flutua: 0 14px 34px rgba(0, 0, 0, .45);
+  }
+}
+
+/* Fundo: luz de água a entrar de cima */
+body, .login {
+  background-color: var(--fundo);
+  background-image:
+    radial-gradient(900px 520px at 8% -8%, color-mix(in srgb, var(--agua-4) 26%, transparent), transparent 62%),
+    radial-gradient(760px 460px at 104% 6%, color-mix(in srgb, var(--agua-3) 16%, transparent), transparent 60%);
+  background-attachment: fixed;
+}
+
+/* Cabeçalho: barra no topo + degradé de mar + onda em baixo */
+.cabecalho {
+  background-color: var(--agua-1);
+  background-image: var(--onda), linear-gradient(135deg, var(--agua-1) 0%, var(--agua-2) 58%, var(--agua-3) 100%);
+  background-repeat: no-repeat; background-position: bottom center, center;
+  background-size: 100% 18px, cover;
+  padding-top: calc(env(safe-area-inset-top) + var(--barra-topo) + 10px);
+  padding-bottom: 18px;
+  border-bottom: 0;
+  box-shadow: 0 8px 24px rgba(7, 58, 87, .18);
+}
+.cabecalho::before {
+  content: "Kubatsira Microcrédito";
+  position: absolute; left: 0; right: 0; top: 0;
+  height: calc(env(safe-area-inset-top) + var(--barra-topo));
+  padding-top: env(safe-area-inset-top);
+  display: flex; align-items: center; justify-content: center;
+  background-color: var(--agua-1);   /* cor sólida: o Safari do iPhone pinta a barra de estado com ela */
+  border-bottom: 1px solid rgba(255, 255, 255, .08);
+  color: rgba(255, 255, 255, .78); font-size: .72rem; font-weight: 500; letter-spacing: .06em;
+  pointer-events: none;
+}
+.cab-painel { padding-bottom: 22px; }
+.cabecalho .avatar { box-shadow: 0 0 0 2px rgba(255, 255, 255, .35); }
+.cabecalho button.icone { background: rgba(255, 255, 255, .12); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+
+/* Cartões de vidro */
+.cartao, .item, .kpi, .kpi-card {
+  background: var(--vidro);
+  border: 1px solid var(--vidro-borda);
+  backdrop-filter: blur(14px) saturate(150%); -webkit-backdrop-filter: blur(14px) saturate(150%);
+}
+.kpi.destaque { background: linear-gradient(135deg, var(--agua-2), var(--agua-3)); border: 0; }
+.item:hover { border-color: color-mix(in srgb, var(--agua-3) 40%, transparent); }
+
+/* Barra de baixo (telemóvel): vidro flutuante */
+.barra-inferior {
+  background: var(--vidro); border-color: var(--vidro-borda);
+  backdrop-filter: blur(18px) saturate(160%); -webkit-backdrop-filter: blur(18px) saturate(160%);
+}
+
+/* Botão principal: água a correr */
+.btn:not(.secundario):not(.contorno):not(.perigo):not(.verde-contorno) {
+  background-image: linear-gradient(135deg, var(--agua-2), var(--agua-3));
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--agua-3) 28%, transparent);
+}
+:root[data-tema="escuro"] .btn:not(.secundario):not(.contorno):not(.perigo):not(.verde-contorno) { color: #fff; }
+
+/* Folhas (diálogos de baixo): fundo sólido para ler bem */
+.folha { background: var(--cartao); border-top: 3px solid var(--agua-3); }
+
+/* Login: a mesma água */
+.login-marca {
+  background-color: var(--agua-1);
+  background-image: var(--onda), linear-gradient(150deg, var(--agua-1) 0%, var(--agua-2) 60%, var(--agua-3) 100%);
+  background-repeat: no-repeat; background-position: bottom center, center; background-size: 100% 22px, cover;
+}
+
+@media (min-width: 1024px) {
+  .cabecalho { padding-top: calc(var(--barra-topo) + 14px); padding-bottom: 18px; }
+  .barra-inferior { background: var(--vidro); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .cartao, .item, .kpi, .kpi-card, .barra-inferior { background: var(--cartao); backdrop-filter: none; -webkit-backdrop-filter: none; }
+}

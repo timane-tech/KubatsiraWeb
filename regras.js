@@ -90,7 +90,8 @@ const Regras = (() => {
   // p = {vencimento, valor, valorPago, multaCongelada, estado}
   function multaPrestacao(p, diaISO) {
     if (p.multaCongelada != null) return p.multaCongelada;
-    return multa(p.valor, p.estado === "PAGO" ? 0 : diasAtraso(p.vencimento, diaISO));
+    // Os dias em que a multa esteve parada por acordo com o cliente (diasParados) não contam
+    return multa(p.valor, p.estado === "PAGO" ? 0 : Math.max(0, diasAtraso(p.vencimento, diaISO) - (p.diasParados || 0)));
   }
   function emFalta(p, diaISO) {
     if (p.estado === "PAGO") return 0;

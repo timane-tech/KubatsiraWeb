@@ -81,7 +81,9 @@ def dias_atraso(venc):
 def multa_prest(p):
     if p["multa_congelada"] is not None:
         return q2(p["multa_congelada"])
-    return q2(decimal.Decimal(p["valor"]) * MULTA_DIA * dias_atraso(p["venc"]))
+    # os dias em que a multa esteve parada por acordo com o cliente nao contam
+    dias = max(decimal.Decimal(0), decimal.Decimal(dias_atraso(p["venc"])) - decimal.Decimal(p.get("parados") or "0"))
+    return q2(decimal.Decimal(p["valor"]) * MULTA_DIA * dias)
 def em_falta(p):
     if p["status"] == "PAGO":
         return decimal.Decimal("0.00")
@@ -90,7 +92,8 @@ def em_falta(p):
 # ---------- Carregar prestações ----------
 JA_COBERTA = "(p.multa_congelada IS NOT NULL AND COALESCE(p.valor_pago,0)+0.005 >= p.valor_esperado + p.multa_congelada)"
 SELECT = ("SELECT p.id, p.emprestimo_id, p.numero_prestacao, p.data_vencimento, p.valor_esperado, p.valor_pago, "
-          "p.multa_congelada, p.status, c.id AS cliente_id, c.nome, u.telefone "
+          "p.multa_congelada, p.status, c.id AS cliente_id, c.nome, u.telefone, "
+          "COALESCE(to_jsonb(p)->>'multa_dias_parados', '0') AS parados "
           "FROM prestacoes p JOIN emprestimos e ON e.id=p.emprestimo_id "
           "JOIN clientes c ON c.id=e.cliente_id JOIN usuarios u ON u.id=c.usuario_id ")
 
@@ -100,7 +103,7 @@ def carregar(cond):
         out.append({
             "id": int(r["id"]), "emp": int(r["emprestimo_id"]), "numero": int(r["numero_prestacao"]),
             "venc": d(r["data_vencimento"]), "valor": r["valor_esperado"], "pago": r["valor_pago"] or "0",
-            "multa_congelada": r["multa_congelada"], "status": r["status"],
+            "multa_congelada": r["multa_congelada"], "status": r["status"], "parados": r.get("parados") or "0",
             "cliente_id": int(r["cliente_id"]), "nome": (r["nome"] or "").strip(), "tel": (r["telefone"] or "").strip(),
         })
     return out

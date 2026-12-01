@@ -1349,7 +1349,7 @@
       <div class="linha-dados"><span class="r">Situação</span><span class="v">${R.situacaoPrestacao(p)}${atraso > 0 ? ` (${atraso}d)` : ""}</span></div>
       <div class="linha-dados"><span class="r">Valor da prestação</span><span class="v" style="color:var(--accent)">${R.mt(p.valor)}</span></div>
       <div class="linha-dados"><span class="r">Já pago</span><span class="v" style="color:var(--verde)">${R.mt(p.valorPago)}</span></div>
-      <div class="linha-dados"><span class="r">Multa (2%/dia)</span><span class="v" style="color:var(--laranja)">${R.mt(multa)}${p.multaAlteradaPor ? " (alterada)" : ""}</span></div>
+      <div class="linha-dados"><span class="r">Multa (2%/dia)</span><span class="v" style="color:var(--laranja)">${R.mt(multa)}${p.multaParadaEm && p.estado !== "PAGO" ? " (parada)" : p.multaAlteradaPor ? " (alterada)" : ""}</span></div>
       <div class="linha-dados"><span class="r">Em falta</span><span class="v" style="color:var(--vermelho)">${R.mt(falta)}</span></div>
       ${p.telefoneCliente ? `<div class="linha-dados"><span class="r">Telefone</span><span class="v">${esc(p.telefoneCliente)}</span></div>
         <div class="btn-linha" style="margin-top:12px">
@@ -1365,6 +1365,8 @@
         <button class="btn" id="pg-btn">Registar pagamento</button>` :
         (p.estado === "PAGO" ? `<p class="sub" style="text-align:center;margin-top:14px">Prestação paga.</p>` : "")}
       ${podeMulta ? `<button class="btn secundario" id="pg-multa" style="margin-top:10px">Perdoar / reduzir multa</button>` : ""}
+      ${pode("REMOVER_MULTA") && p.estado !== "PAGO" && p.multaParadaEm ? `<div class="aviso-caixa" style="margin:12px 0 6px">A multa deste empréstimo está <b>parada</b> por acordo desde ${R.data(String(p.multaParadaEm).slice(0, 10))}${p.multaParadaPor ? ` (${esc(p.multaParadaPor)})` : ""}.</div><button class="btn" id="pg-reativar">Reativar o aumento da multa</button>` : ""}
+      ${pode("REMOVER_MULTA") && p.estado !== "PAGO" && !p.multaParadaEm && p.multaCongelada == null ? `<button class="btn secundario" id="pg-parar" style="margin-top:10px">Parar o aumento da multa (acordo)</button>` : ""}
       ${pode("ANULAR_EMPRESTIMO") && p.estado !== "PAGO" ? `<button class="btn secundario" id="pg-venc" style="margin-top:10px">Alterar data de vencimento</button>` : ""}
       ${pode("REMOVER_MULTA") && p.multaAlteradaPor ? `<div class="aviso-caixa" style="margin:12px 0 6px">A multa desta prestação foi alterada por <b>${esc(p.multaAlteradaPor)}</b>.</div><button class="btn" id="pg-repor">Repor a multa (anular remoção)</button>` : ""}
     `);
@@ -1374,6 +1376,16 @@
     saldosPoupanca().then((m) => { pouCli = m.get(p.clienteId) || 0; }).catch(() => {});
     if ($("pg-sms")) $("pg-sms").onclick = () => abrirSMS(p.telefoneCliente, mensagemCobranca(p, pouCli), p.nomeCliente);
     if ($("pg-copiar")) $("pg-copiar").onclick = () => copiarMensagem(mensagemCobranca(p, pouCli), p.nomeCliente, p.numero);
+    if ($("pg-parar")) $("pg-parar").onclick = async () => {
+      if (!(await confirmar("Parar o aumento da multa", "A multa de todas as prestações por pagar do empréstimo nº " + p.emprestimoId + " fica no valor de hoje e deixa de aumentar (acordo com o cliente). Pode reativar quando quiser. Vale em todos os dispositivos.", "Parar"))) return;
+      const r = await comErro(() => Dados.pararMulta(p.emprestimoId, nomeRegisto()));
+      fecharFolha(); toast(r.msg, !r.ok); if (r.ok && recarregar) recarregar();
+    };
+    if ($("pg-reativar")) $("pg-reativar").onclick = async () => {
+      if (!(await confirmar("Reativar o aumento da multa", "A multa volta a aumentar 2% por dia a partir do valor em que parou. Os dias em que esteve parada não contam.", "Reativar"))) return;
+      const r = await comErro(() => Dados.reativarMulta(p.emprestimoId));
+      fecharFolha(); toast(r.msg, !r.ok); if (r.ok && recarregar) recarregar();
+    };
     if ($("pg-repor")) $("pg-repor").onclick = async () => {
       if (!(await confirmar("Repor a multa", "A multa volta a ser calculada normalmente (2% por dia de atraso). Serve para anular uma remoção feita por engano. Vale em todos os dispositivos.", "Repor"))) return;
       const r = await comErro(() => Dados.reporMulta(p.id));

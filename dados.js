@@ -147,7 +147,8 @@ const Dados = (() => {
   // ---------- Prestações ----------
   const SELECT_PREST =
     "SELECT p.id, p.emprestimo_id, p.numero_prestacao, p.data_vencimento, p.valor_esperado, p.valor_pago, " +
-    "p.multa_congelada, p.status, p.data_pagamento, c.id AS cliente_id, c.nome, c.classificacao, u.telefone, c.local_negocio, p.multa_alterada_por " +
+    "p.multa_congelada, p.status, p.data_pagamento, c.id AS cliente_id, c.nome, c.classificacao, u.telefone, c.local_negocio, p.multa_alterada_por, " +
+    "COALESCE(p.multa_dias_parados, 0) AS multa_dias_parados, p.multa_parada_em, p.multa_parada_por " +
     "FROM prestacoes p JOIN emprestimos e ON e.id = p.emprestimo_id " +
     "JOIN clientes c ON c.id = e.cliente_id JOIN usuarios u ON u.id = c.usuario_id ";
 
@@ -172,31 +173,52 @@ const Dados = (() => {
       telefoneCliente: r.telefone,
       localNegocio: r.local_negocio,
       multaAlteradaPor: r.multa_alterada_por,
+      diasParados: Number(r.multa_dias_parados || 0),
+      multaParadaEm: r.multa_parada_em || null,
+      multaParadaPor: r.multa_parada_por || null,
     };
   }
 
+  // Colunas da multa parada por acordo (as mesmas do PC e do Android). Criadas uma vez por sessão,
+  // antes da primeira leitura de prestações.
+  let colunasMultaProm = null;
+  function garantirColunasMulta() {
+    if (!colunasMultaProm) colunasMultaProm = (async () => {
+      try {
+        await DB.executar("ALTER TABLE prestacoes ADD COLUMN IF NOT EXISTS multa_dias_parados NUMERIC NOT NULL DEFAULT 0");
+        await DB.executar("ALTER TABLE prestacoes ADD COLUMN IF NOT EXISTS multa_parada_em TIMESTAMP NULL");
+        await DB.executar("ALTER TABLE prestacoes ADD COLUMN IF NOT EXISTS multa_parada_por VARCHAR(100) NULL");
+      } catch (e) { colunasMultaProm = null; }
+    })();
+    return colunasMultaProm;
+  }
+  async function consultarPrest(sql, params) {
+    await garantirColunasMulta();
+    return DB.consultar(sql, params || []);
+  }
+
   const listarPorPagar = async () =>
-    (await DB.consultar(SELECT_PREST +
+    (await consultarPrest(SELECT_PREST +
       "WHERE p.status='PENDENTE' AND e.status='APROVADO' AND NOT " + JA_COBERTA +
       " ORDER BY p.data_vencimento, c.nome", [])).map(lerPrest);
 
   const listarCobrancas = async (ateISO) =>
-    (await DB.consultar(SELECT_PREST +
+    (await consultarPrest(SELECT_PREST +
       "WHERE p.status='PENDENTE' AND e.status='APROVADO' AND p.data_vencimento <= ? AND NOT " + JA_COBERTA +
       " ORDER BY p.data_vencimento, c.nome", [ateISO])).map(lerPrest);
 
   // Prestações pagas com a data de pagamento entre "de" e "ate" (filtro "Pagas" das Prestações do Dia)
   const listarPagas = async (deISO, ateISO) =>
-    (await DB.consultar(SELECT_PREST +
+    (await consultarPrest(SELECT_PREST +
       "WHERE p.status='PAGO' AND p.data_pagamento::date BETWEEN ?::date AND ?::date" +
       " ORDER BY p.data_pagamento DESC, c.nome", [deISO || "1900-01-01", ateISO || "2999-12-31"])).map(lerPrest);
 
   const listarPorEmprestimo = async (empId) =>
-    (await DB.consultar(SELECT_PREST + "WHERE p.emprestimo_id = ? ORDER BY p.numero_prestacao", [empId])).map(lerPrest);
+    (await consultarPrest(SELECT_PREST + "WHERE p.emprestimo_id = ? ORDER BY p.numero_prestacao", [empId])).map(lerPrest);
 
   // ---------- Dados de UM cliente (painel do cliente) ----------
   const porPagarDoCliente = async (clienteId) =>
-    (await DB.consultar(SELECT_PREST +
+    (await consultarPrest(SELECT_PREST +
       "WHERE p.status='PENDENTE' AND e.status='APROVADO' AND c.id=? ORDER BY p.data_vencimento", [clienteId])).map(lerPrest);
 
   async function emprestimosDoCliente(clienteId) {
@@ -205,7 +227,7 @@ const Dados = (() => {
     const ids = lista.map((e) => e.id);
     const porId = new Map(lista.map((e) => [e.id, e]));
     const hoje = Regras.hojeISO();
-    const prest = (await DB.consultar(SELECT_PREST +
+    const prest = (await consultarPrest(SELECT_PREST +
       "WHERE p.emprestimo_id = ANY(?::int[]) ORDER BY p.emprestimo_id, p.numero_prestacao", ["{" + ids.join(",") + "}"])).map(lerPrest);
     for (const p of prest) {
       const e = porId.get(p.emprestimoId); if (!e) continue;
@@ -491,7 +513,7 @@ const Dados = (() => {
     const ids = lista.map((e) => e.id);
     const porId = new Map(lista.map((e) => [e.id, e]));
     const hoje = Regras.hojeISO();
-    const prest = (await DB.consultar(SELECT_PREST +
+    const prest = (await consultarPrest(SELECT_PREST +
       "WHERE p.emprestimo_id = ANY(?::int[]) ORDER BY p.emprestimo_id, p.numero_prestacao",
       ["{" + ids.join(",") + "}"])).map(lerPrest);
     for (const p of prest) {
@@ -552,7 +574,7 @@ const Dados = (() => {
     if (!(valor > 0)) return { ok: false, msg: "Indique um valor válido, maior que zero." };
     if (Regras.diasEntre(hoje, dia) > 0) return { ok: false, msg: "A data do pagamento não pode ser depois de hoje." };
 
-    const escolhidaRows = (await DB.consultar(SELECT_PREST + "WHERE p.id = ?", [prestacaoId])).map(lerPrest);
+    const escolhidaRows = (await consultarPrest(SELECT_PREST + "WHERE p.id = ?", [prestacaoId])).map(lerPrest);
     if (!escolhidaRows.length) return { ok: false, msg: "A prestação já não existe." };
     const primeira = escolhidaRows[0];
     if (primeira.estado === "PAGO") return { ok: false, msg: "Esta prestação já está paga." };
@@ -564,7 +586,7 @@ const Dados = (() => {
       return { ok: false, msg: "A data do pagamento não pode ser antes do desembolso do empréstimo (" + Regras.data(minimo) + ")." };
 
     // A escolhida e as seguintes primeiro; depois alguma anterior ainda por pagar
-    const aPagar = (await DB.consultar(SELECT_PREST +
+    const aPagar = (await consultarPrest(SELECT_PREST +
       "WHERE p.emprestimo_id = ? AND p.status='PENDENTE' ORDER BY (p.numero_prestacao < ?), p.numero_prestacao",
       [primeira.emprestimoId, primeira.numero])).map(lerPrest);
 
@@ -1387,7 +1409,7 @@ const Dados = (() => {
 
   // ---------- Multa de uma prestação (remover / reduzir) ----------
   async function alterarMulta(prestacaoId, novaMulta, quem) {
-    const rows = (await DB.consultar(SELECT_PREST + "WHERE p.id=?", [prestacaoId])).map(lerPrest);
+    const rows = (await consultarPrest(SELECT_PREST + "WHERE p.id=?", [prestacaoId])).map(lerPrest);
     if (!rows.length) return { ok: false, msg: "A prestação já não existe." };
     const p = rows[0];
     if (p.estado === "PAGO") return { ok: false, msg: "Esta prestação já está paga." };
@@ -1415,14 +1437,16 @@ const Dados = (() => {
 
   // ---------- Repor multa (anular uma remoção/redução feita por engano) ----------
   async function reporMulta(prestacaoId) {
-    const rows = (await DB.consultar(SELECT_PREST + "WHERE p.id=?", [prestacaoId])).map(lerPrest);
+    const rows = (await consultarPrest(SELECT_PREST + "WHERE p.id=?", [prestacaoId])).map(lerPrest);
     if (!rows.length) return { ok: false, msg: "A prestação já não existe." };
     const p = rows[0];
+    if (p.multaParadaEm && p.estado !== "PAGO")
+      return { ok: false, msg: "A multa deste empréstimo está parada por acordo. Use \"Reativar o aumento da multa\"." };
     if (!p.multaAlteradaPor && p.multaCongelada == null)
       return { ok: false, msg: "Esta prestação não tem multa alterada para repor." };
     const hoje = Regras.hojeISO();
     // Repor = a multa volta a ser calculada ao vivo (2%/dia): multa_congelada = NULL
-    const liveMulta = Regras.multa(p.valor, Regras.diasAtraso(p.vencimento, hoje));
+    const liveMulta = Regras.multa(p.valor, Math.max(0, Regras.diasAtraso(p.vencimento, hoje) - (p.diasParados || 0)));
     const continuaPaga = p.valorPago + 0.005 >= Regras.arredondar(p.valor + liveMulta);
     const comandos = [];
     if (p.estado === "PAGO" && !continuaPaga) {
@@ -1434,6 +1458,38 @@ const Dados = (() => {
     }
     await DB.lote(comandos);
     return { ok: true, msg: "Multa reposta. Voltou a ser calculada normalmente (2% por dia de atraso). A alteração vale em todos os dispositivos." };
+  }
+
+  // ---------- Parar / reativar o aumento da multa de um empréstimo (acordo com o cliente) ----------
+  // O mesmo SQL do PC e do Android. Parar: a multa de cada prestação por pagar fica no valor de hoje.
+  // Reativar: volta a crescer 2%/dia a partir do valor parado (os dias parados vão para multa_dias_parados).
+  async function pararMulta(emprestimoId, quem) {
+    await garantirColunasMulta();
+    const r = await DB.consultar(
+      "UPDATE prestacoes p SET " +
+      "multa_congelada = ROUND(p.valor_esperado * 0.02 * GREATEST(0, (?::date - p.data_vencimento) - COALESCE(p.multa_dias_parados, 0)), 2), " +
+      "multa_parada_em = ?::timestamp, multa_parada_por = ? " +
+      "WHERE p.emprestimo_id = ?::int AND p.status <> 'PAGO' AND p.multa_congelada IS NULL RETURNING p.id",
+      [Regras.hojeISO(), Regras.agoraLocal(), quem || "", emprestimoId]);
+    DB.limparCache && DB.limparCache();
+    if (!r.length) return { ok: false, msg: "Não há multa a crescer neste empréstimo (já está parada, fixada ou paga)." };
+    return { ok: true, msg: "Multa parada em " + r.length + " prestação(ões). Deixa de aumentar até ser reativada. Vale em todos os dispositivos." };
+  }
+
+  async function reativarMulta(emprestimoId) {
+    await garantirColunasMulta();
+    const r = await DB.consultar(
+      "UPDATE prestacoes p SET " +
+      "multa_dias_parados = CASE WHEN COALESCE(p.valor_pago, 0) >= p.valor_esperado OR p.valor_esperado <= 0 " +
+      "THEN COALESCE(p.multa_dias_parados, 0) " +
+      "ELSE GREATEST(0, (?::date - p.data_vencimento) - COALESCE(p.multa_congelada, 0) / (p.valor_esperado * 0.02)) END, " +
+      "multa_congelada = CASE WHEN COALESCE(p.valor_pago, 0) >= p.valor_esperado THEN p.multa_congelada ELSE NULL END, " +
+      "multa_parada_em = NULL, multa_parada_por = NULL " +
+      "WHERE p.emprestimo_id = ?::int AND p.status <> 'PAGO' AND p.multa_parada_em IS NOT NULL RETURNING p.id",
+      [Regras.hojeISO(), emprestimoId]);
+    DB.limparCache && DB.limparCache();
+    if (!r.length) return { ok: false, msg: "A multa deste empréstimo não está parada." };
+    return { ok: true, msg: "Multa reativada em " + r.length + " prestação(ões). Volta a aumentar 2% por dia a partir do valor em que parou." };
   }
 
   // ---------- Caixa: editar / ocultar / apagar ----------
@@ -1830,7 +1886,7 @@ const Dados = (() => {
     balancoEmprestimosPeriodo, caixaPeriodo, graficoEntradasSaidasPeriodo, graficoEvolucaoCaixaPeriodo, topClientesPeriodo, ultimosMovimentosPeriodo,
     rejeitadosListar, rejeitadoRestaurar, rejeitadoEliminar,
     acessosListar, acessosApagar, movimentosDoDia, smsEnviadosListar,
-    alterarMulta, reporMulta, caixaEditar, caixaOcultar, caixaApagar, caixaPreverApagar, caixaPreverEditar, movimentosCaixa,
+    alterarMulta, reporMulta, pararMulta, reativarMulta,caixaEditar, caixaOcultar, caixaApagar, caixaPreverApagar, caixaPreverEditar, movimentosCaixa,
     alterarVencimento, alterarDataDesembolso, reconciliar, iaPerguntar,
     porPagarDoCliente, emprestimosDoCliente,
     fotoPerfil, guardarFoto, removerFoto,
