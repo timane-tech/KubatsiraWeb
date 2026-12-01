@@ -623,6 +623,7 @@
     if (S.user) Dados.registarAcesso("SAIDA", S.user.utilizador, S.user.id, S.user.perfil, (motivo || "Saiu") + " · web");
     S.user = null; S.perms = new Set();
     apagarSessao();
+    try { sessionStorage.removeItem("kub_ident"); } catch (e) {}
     $("barra-inferior").classList.remove("escondida");
     fecharFolha();
     verLogin();
@@ -695,7 +696,52 @@
     return novo;
   }
 
+  // ---------- Voltar ao mesmo sítio ----------
+  // Depois de pagar / alterar algo, o ecrã volta a carregar com a MESMA pesquisa e na MESMA posição.
+  // E ao apagar a pesquisa, a lista volta ao sítio onde se estava antes de pesquisar.
+  const sitio = { yAntesBusca: null };
+  function irParaY(y) {
+    const fim = Date.now() + 6000;
+    const tenta = () => {
+      const c = $("conteudo");
+      const aCarregar = c && c.querySelector(".carregar");
+      if (!aCarregar && document.documentElement.scrollHeight >= y + window.innerHeight - 4) { window.scrollTo(0, y); return; }
+      if (Date.now() < fim) setTimeout(tenta, 80); else window.scrollTo(0, y);
+    };
+    setTimeout(tenta, 60);
+  }
+  function noMesmoSitio(fn) {
+    if (!fn || fn.mesmoSitio) return fn;
+    const f = (...a) => {
+      const y = window.scrollY, ecra = S.ecra;
+      const inp = document.querySelector("#conteudo .pesquisa input");
+      const busca = inp ? inp.value : "";
+      const r = fn(...a);
+      setTimeout(() => {
+        if (S.ecra !== ecra) return;
+        const novo = document.querySelector("#conteudo .pesquisa input");
+        if (novo && busca && !novo.value) {
+          novo.value = busca; novo.dataset.antes = busca;
+          novo.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+        irParaY(y);
+      }, 0);
+      return r;
+    };
+    f.mesmoSitio = true;
+    return f;
+  }
+  document.addEventListener("input", (e) => {
+    const t = e.target;
+    if (!t || !t.closest || !t.closest("#conteudo .pesquisa")) return;
+    const antes = t.dataset.antes || "";
+    if (!antes && t.value) sitio.yAntesBusca = window.scrollY;
+    else if (antes && !t.value && sitio.yAntesBusca != null) { const y = sitio.yAntesBusca; sitio.yAntesBusca = null; irParaY(y); }
+    t.dataset.antes = t.value;
+  }, true);
+
   function navegar(aba) {
+    sitio.yAntesBusca = null;
     const mudou = S.ecra !== aba;
     S.ecra = aba;
     guardarSessao();
@@ -730,7 +776,22 @@
 
   // Confirma quem está a usar o aparelho (Desbloqueio.confirmar): Face ID / impressão digital, se estiver
   // ativa neste aparelho; senão (ou se cancelar / falhar) pede a senha da conta. Devolve true se confirmou.
+  // Depois de confirmar (Face ID ou senha), não volta a pedir durante 10 minutos (também se recarregar a página)
+  const IDENTIDADE_MS = 10 * 60 * 1000;
+  function identidadeRecente() {
+    try { const v = JSON.parse(sessionStorage.getItem("kub_ident") || "null"); return !!(v && S.user && v.id === S.user.id && Date.now() - v.t < IDENTIDADE_MS); }
+    catch (e) { return false; }
+  }
+  function marcarIdentidade() { try { sessionStorage.setItem("kub_ident", JSON.stringify({ id: S.user.id, t: Date.now() })); } catch (e) {} }
+
   async function confirmarIdentidade(titulo) {
+    if (identidadeRecente()) return true;
+    const ok = await pedirIdentidade(titulo);
+    if (ok) marcarIdentidade();
+    return ok;
+  }
+
+  async function pedirIdentidade(titulo) {
     if (Bio.ativa(S.user.id)) {
       try { await Bio.verificar(S.user.id); return true; }
       catch (e) { /* cancelou ou falhou: passa para a senha, como o "Usar a senha" do Android */ }
@@ -1336,6 +1397,7 @@
 
   // Folha de uma prestação (detalhe + registar pagamento)
   function abrirPrestacao(p, recarregar) {
+    recarregar = noMesmoSitio(recarregar);
     const hoje = R.hojeISO();
     const falta = R.emFalta(p, hoje);
     const multa = R.multaPrestacao(p, hoje);
@@ -1748,6 +1810,7 @@
   }
 
   async function abrirEmprestimo(e, recarregar) {
+    recarregar = noMesmoSitio(recarregar);
     abrirFolha(`<h3>Empréstimo nº ${e.id}</h3><div class="sub">${esc(e.nomeCliente)}</div>${spinner}`);
     let prest = [];
     try { prest = await Dados.listarPorEmprestimo(e.id); } catch (err) {}
