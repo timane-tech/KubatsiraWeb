@@ -904,9 +904,9 @@ body, .login {
   will-change: transform;
 }
 @keyframes dinheiro-sobe {
-  0%   { transform: translate3d(0, 0, 0) rotate(var(--rot, 0deg)); }
-  50%  { transform: translate3d(18px, -60vh, 0) rotate(calc(var(--rot, 0deg) + 25deg)); }
-  100% { transform: translate3d(-10px, -125vh, 0) rotate(calc(var(--rot, 0deg) + 50deg)); }
+  0%   { transform: translate3d(0, 0, 0) rotate(0deg); }
+  50%  { transform: translate3d(18px, -60vh, 0) rotate(25deg); }
+  100% { transform: translate3d(-10px, -125vh, 0) rotate(50deg); }
 }
 :root[data-tema="escuro"] .login-dinheiro span { opacity: .55; }
 @media (prefers-color-scheme: dark) { :root[data-tema="sistema"] .login-dinheiro span { opacity: .55; } }
@@ -925,10 +925,14 @@ body, .login {
   will-change: transform;
 }
 @keyframes dinheiro-atravessa {
-  0%   { transform: translate3d(0, 0, 0) rotate(var(--rot, 0deg)); }
-  50%  { transform: translate3d(calc(50vw + 35px), -8px, 0) rotate(calc(var(--rot, 0deg) + 20deg)); }
-  100% { transform: translate3d(calc(100vw + 140px), 4px, 0) rotate(calc(var(--rot, 0deg) + 40deg)); }
+  0%   { transform: translate3d(0, 0, 0) rotate(0deg); }
+  50%  { transform: translate3d(55vw, -8px, 0) rotate(20deg); }
+  100% { transform: translate3d(112vw, 4px, 0) rotate(40deg); }
 }
 @media (prefers-reduced-motion: reduce) {
   .cab-dinheiro span { animation-play-state: paused; }
 }
+
+/* O Safari do iPhone não aplica var() dentro de @keyframes (a animação ficava inválida e o dinheiro
+   ficava parado fora do ecrã). A inclinação inicial de cada nota fica no desenho, não na animação. */
+.login-dinheiro span > svg, .cab-dinheiro span > svg { display: block; transform: rotate(var(--rot, 0deg)); }
