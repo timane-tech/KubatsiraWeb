@@ -433,6 +433,18 @@
     return `<div class="login-dinheiro" aria-hidden="true">${itens.map(([x, w, d, t, r, k]) =>
       `<span style="left:${x}%;width:${w}px;height:${k === "m" ? w : Math.round(w * 0.53)}px;animation-duration:${d}s;animation-delay:${t}s;--rot:${r}deg">${k === "m" ? moeda : nota(k === "v" ? "#2f9e6b" : "#2b7fb8")}</span>`).join("")}</div>`;
   }
+  // O mesmo dinheiro, mais pequeno, a atravessar devagar o fundo do cabeçalho do painel (da esquerda para a direita)
+  function dinheiroCabecalho() {
+    const tipos = [...dinheiroFlutuante().matchAll(/<span style="[^"]*">([\s\S]*?)<\/span>/g)].map((m) => m[1]);
+    // [cima %, largura px, duração s, atraso s, rotação]
+    const pos = [[8, 46, 34, -4, -14], [52, 24, 28, -20, 0], [20, 52, 40, -27, 12], [62, 22, 30, -9, 0], [4, 44, 36, -15, -8],
+      [48, 26, 26, -2, 0], [30, 50, 42, -35, 18], [14, 28, 32, -24, 0], [58, 40, 38, -31, -20], [36, 20, 24, -13, 0],
+      [66, 42, 44, -40, 8], [26, 38, 46, -6, 26]];
+    return `<div class="cab-dinheiro" aria-hidden="true">${pos.map(([y, w, d, t, r], i) => {
+      const moeda = (tipos[i] || "").includes("<circle cx=\"32\"");
+      return `<span style="top:${y}%;width:${w}px;height:${moeda ? w : Math.round(w * 0.53)}px;animation-duration:${d}s;animation-delay:${t}s;--rot:${r}deg">${tipos[i] || ""}</span>`;
+    }).join("")}</div>`;
+  }
 
   function verLogin() {
     // Primeira utilização neste aparelho: tem de aceitar os Termos e Condições (como na app)
@@ -1056,7 +1068,8 @@
         ${sinoOn ? `<button class="icone" id="cb-sino" title="Notificações">${icf("sino", 21)}<span class="badge-sino oculto" id="cb-badge"></span></button>` : ""}
         <button class="icone" id="cb-sair" title="Sair">${icf("porta", 21)}</button>
       </div>
-      <span class="pilula-perfil">Painel do ${esc(perfilNome(S.user.perfil))}</span>`;
+      <span class="pilula-perfil">Painel do ${esc(perfilNome(S.user.perfil))}</span>
+      ${S.user.perfil === "AGENTE" ? "" : dinheiroCabecalho()}`;
     pintarAvatar($("cb-avatar"), S.user.foto);
     $("cb-avatar").title = "A minha conta"; $("cb-avatar").style.cursor = "pointer";
     $("cb-avatar").onclick = () => verConfiguracoes();   // tocar na foto abre as Configurações da conta

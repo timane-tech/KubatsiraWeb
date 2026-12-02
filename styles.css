@@ -913,3 +913,22 @@ body, .login {
 @media (prefers-reduced-motion: reduce) {
   .login-dinheiro span { animation-play-state: paused; }   /* parado, mas espalhado pelo ecrã */
 }
+
+/* Cabeçalho do painel: o mesmo dinheiro, pequeno e desfocado, a atravessar o fundo devagar.
+   Fica por baixo do avatar, dos botões e dos textos, e não recebe toques. */
+.cab-dinheiro { position: absolute; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+.cab-painel > :not(.cab-dinheiro) { position: relative; z-index: 1; }
+.cab-dinheiro span {
+  position: absolute; left: -70px; display: block;
+  filter: blur(1.6px); opacity: .5;
+  animation-name: dinheiro-atravessa; animation-timing-function: linear; animation-iteration-count: infinite;
+  will-change: transform;
+}
+@keyframes dinheiro-atravessa {
+  0%   { transform: translate3d(0, 0, 0) rotate(var(--rot, 0deg)); }
+  50%  { transform: translate3d(calc(50vw + 35px), -8px, 0) rotate(calc(var(--rot, 0deg) + 20deg)); }
+  100% { transform: translate3d(calc(100vw + 140px), 4px, 0) rotate(calc(var(--rot, 0deg) + 40deg)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cab-dinheiro span { animation-play-state: paused; }
+}
