@@ -809,13 +809,17 @@ const Dados = (() => {
 
     const dataAp = dataAprovacaoISO || (emp.dataPedido && emp.dataPedido < hoje ? emp.dataPedido : hoje);
     const maxAp = limite < hoje ? limite : hoje;
-    if (emp.dataPedido && (dataAp < emp.dataPedido || dataAp > maxAp))
-      return { ok: false, msg: "A data de aprovação tem de estar entre " + Regras.data(emp.dataPedido) + " (data do pedido) e " + Regras.data(maxAp) + "." };
+    const minAp = Regras.somaDias(hoje, -Regras.DIAS_APROVACAO_ANTES);
+    if (dataAp < minAp || dataAp > maxAp)
+      return { ok: false, msg: "A data de aprovação tem de estar entre " + Regras.data(minAp) + " e " + Regras.data(maxAp) + "." };
+    // Aprovado antes da data do pedido: o pedido passa a ter essa data e as prestações contam a partir dela
+    const recua = !!emp.dataPedido && dataAp < emp.dataPedido;
+    const inicioPlano = recua ? dataAp : emp.dataPedido;
     const horaAgora = new Date().toTimeString().slice(0, 8);
     const comandos = [];
     comandos.push({
-      sql: "UPDATE emprestimos SET status='APROVADO', valor_solicitado=?, taxa_assistencia=?, valor_total=?, tipo_pagamento=?, data_aprovacao=?, processado_por=? WHERE id=?",
-      params: [capital, Regras.taxaAssistencia(capital), Regras.totalAPagar(capital), modalidade, dataAp, administrador, emp.id],
+      sql: "UPDATE emprestimos SET status='APROVADO', valor_solicitado=?, taxa_assistencia=?, valor_total=?, tipo_pagamento=?, data_aprovacao=?, data_solicitacao=?, processado_por=? WHERE id=?",
+      params: [capital, Regras.taxaAssistencia(capital), Regras.totalAPagar(capital), modalidade, dataAp, inicioPlano, administrador, emp.id],
     });
     comandos.push({
       sql: "INSERT INTO caixa (tipo, valor, justificativa, categoria, emprestimo_id, registado_por, data_movimento) VALUES ('SAIDA', ?, ?, 'DESEMBOLSO', ?, ?, ?)",
@@ -824,7 +828,7 @@ const Dados = (() => {
 
     let restante = poupanca, usado = 0, quitadas = 0, linhasN = 0;
     const numeros = [];
-    for (const linha of Regras.plano(capital, modalidade, emp.dataPedido)) {
+    for (const linha of Regras.plano(capital, modalidade, inicioPlano)) {
       linhasN++;
       const campos = { valor_pago: 0, status: "PENDENTE", multa_congelada: null, data_pagamento: null };
       if (restante > 0.005) {

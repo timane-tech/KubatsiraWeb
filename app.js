@@ -1944,15 +1944,16 @@
     if (!pode("APROVACOES")) return `<p class="sub" style="text-align:center;margin-top:14px">Pedido à espera de aprovação.</p>`;
     const hoje = R.hojeISO(), limite = R.limiteAprovacao(e.dataPedido);
     const maxAp = limite < hoje ? limite : hoje;
-    const padrao = e.dataPedido > maxAp ? maxAp : e.dataPedido;   // a data do pedido aparece já escolhida
+    const minAp = R.somaDias(hoje, -R.DIAS_APROVACAO_ANTES);   // até 15 dias antes de hoje (mesmo antes do pedido)
+    const padrao = e.dataPedido > maxAp ? maxAp : e.dataPedido < minAp ? minAp : e.dataPedido;   // a data do pedido aparece já escolhida
     return `
       <div class="seccao-titulo" style="margin-left:0">Decidir pedido</div>
       <div class="campo"><label>Valor a aprovar (MT)</label><input id="ap-valor" type="number" inputmode="decimal" value="${e.capital}"></div>
       <div class="campo"><label>Modalidade</label>
         <select id="ap-mod"><option value="PARCELADO" ${e.modalidade === "PARCELADO" ? "selected" : ""}>6 prestações (5/5 dias)</option>
         <option value="UNICO" ${e.modalidade === "UNICO" ? "selected" : ""}>Única (30 dias)</option></select></div>
-      <div class="campo"><label>Data de aprovação</label><input id="ap-data" type="date" value="${padrao}" max="${maxAp}" min="${e.dataPedido}">
-        <div class="explica">Por omissão, a data do pedido (${R.data(e.dataPedido)}). Pode escolher até ${R.data(maxAp)}.</div></div>
+      <div class="campo"><label>Data de aprovação</label><input id="ap-data" type="date" value="${padrao}" max="${maxAp}" min="${minAp}">
+        <div class="explica">Por omissão, a data do pedido (${R.data(e.dataPedido)}). Pode escolher de ${R.data(minAp)} a ${R.data(maxAp)}. Antes da data do pedido, as prestações contam da data de aprovação.</div></div>
       <div id="ap-plano">${planoHtml(e.capital, e.modalidade, e.dataPedido)}</div>
       <div class="btn-linha">
         <button class="btn perigo" id="ap-rej">Rejeitar</button>
@@ -1962,11 +1963,13 @@
 
   function ligarAprovacao(e, recarregar) {
     // As prestações que vão ser geradas acompanham o valor e a modalidade escolhidos
-    const atualizarPlano = () => { if ($("ap-plano")) $("ap-plano").innerHTML = planoHtml($("ap-valor").value, $("ap-mod").value, e.dataPedido); };
+    const inicio = () => { const d = $("ap-data") && $("ap-data").value; return d && d < e.dataPedido ? d : e.dataPedido; };
+    const atualizarPlano = () => { if ($("ap-plano")) $("ap-plano").innerHTML = planoHtml($("ap-valor").value, $("ap-mod").value, inicio()); };
     $("ap-valor").oninput = atualizarPlano;
     $("ap-mod").onchange = atualizarPlano;
+    $("ap-data").onchange = atualizarPlano;
     $("ap-ok").onclick = async () => {
-      if (!validarCampos(Val.credito("ap-valor"), Val.data("ap-data", "a data de aprovação", { min: e.dataPedido, max: R.limiteAprovacao(e.dataPedido) < R.hojeISO() ? R.limiteAprovacao(e.dataPedido) : R.hojeISO() }))) return;
+      if (!validarCampos(Val.credito("ap-valor"), Val.data("ap-data", "a data de aprovação", { min: R.somaDias(R.hojeISO(), -R.DIAS_APROVACAO_ANTES), max: R.limiteAprovacao(e.dataPedido) < R.hojeISO() ? R.limiteAprovacao(e.dataPedido) : R.hojeISO() }))) return;
       const valor = lerNumero("ap-valor");
       const mod = $("ap-mod").value, data = $("ap-data").value;
       // A confirmação usa a mesma folha: depois dela o formulário (e o botão "Aprovar") já não existe,

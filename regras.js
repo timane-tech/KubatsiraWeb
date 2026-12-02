@@ -14,7 +14,8 @@ const Regras = (() => {
   const TAXA_ASSISTENCIA = 0.01;
   const VALOR_MINIMO = 1000, VALOR_MAXIMO = 35000;
   // Um pedido pode ser aprovado até 15 dias depois da data do pedido; a data do pedido pode ser até 15 dias antes de hoje
-  const PRAZO_APROVACAO_DIAS = 15, DIAS_PEDIDO_ANTES = 15;
+  // A data de aprovação pode ser até 15 dias antes de hoje, mesmo antes da data do pedido
+  const PRAZO_APROVACAO_DIAS = 15, DIAS_PEDIDO_ANTES = 15, DIAS_APROVACAO_ANTES = 15;
   const NUMERO_PRESTACOES_PARCELADO = 6, DIAS_ENTRE_PRESTACOES = 5, DIAS_PAGAMENTO_UNICO = 30;
 
   function totalAPagar(capital) { return arredondar(capital + capital * TAXA_JUROS); }
@@ -157,7 +158,7 @@ const Regras = (() => {
   }
 
   return {
-    TAXA_JUROS, MULTA_POR_DIA, TAXA_ASSISTENCIA, VALOR_MINIMO, VALOR_MAXIMO, PRAZO_APROVACAO_DIAS, DIAS_PEDIDO_ANTES,
+    TAXA_JUROS, MULTA_POR_DIA, TAXA_ASSISTENCIA, VALOR_MINIMO, VALOR_MAXIMO, PRAZO_APROVACAO_DIAS, DIAS_PEDIDO_ANTES, DIAS_APROVACAO_ANTES,
     arredondar, totalAPagar, taxaAssistencia, validarValor, plano, limiteAprovacao, somaDias,
     hojeISO, dataBase, diasEntre, diasAtraso, multa, multaPrestacao, emFalta,
     situacaoPrestacao, situacaoEmprestimo, mt, data, dataHora, iniciais, hash,
