@@ -898,8 +898,8 @@ body, .login {
 .login-dinheiro { position: absolute; inset: 0; z-index: 1; pointer-events: none; overflow: hidden; }
 .login > :not(.login-dinheiro):not(.login-marca) { position: relative; z-index: 2; }
 .login-dinheiro span {
-  position: absolute; bottom: -140px; display: block;
-  filter: blur(2.5px); opacity: .62;
+  position: absolute; bottom: -200px; display: block;
+  filter: blur(.6px) drop-shadow(0 6px 10px rgba(0, 0, 0, .25)); opacity: .9;
   animation-name: dinheiro-sobe; animation-timing-function: linear; animation-iteration-count: infinite;
   will-change: transform;
 }
@@ -908,8 +908,8 @@ body, .login {
   50%  { transform: translate3d(18px, -60vh, 0) rotate(25deg); }
   100% { transform: translate3d(-10px, -125vh, 0) rotate(50deg); }
 }
-:root[data-tema="escuro"] .login-dinheiro span { opacity: .55; }
-@media (prefers-color-scheme: dark) { :root[data-tema="sistema"] .login-dinheiro span { opacity: .55; } }
+:root[data-tema="escuro"] .login-dinheiro span { opacity: .85; }
+@media (prefers-color-scheme: dark) { :root[data-tema="sistema"] .login-dinheiro span { opacity: .85; } }
 @media (prefers-reduced-motion: reduce) {
   .login-dinheiro span { animation-play-state: paused; }   /* parado, mas espalhado pelo ecrã */
 }
@@ -919,15 +919,15 @@ body, .login {
 .cab-dinheiro { position: absolute; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
 .cab-painel > :not(.cab-dinheiro) { position: relative; z-index: 1; }
 .cab-dinheiro span {
-  position: absolute; left: -70px; display: block;
-  filter: blur(1.6px); opacity: .5;
+  position: absolute; left: -110px; display: block;
+  filter: blur(.4px) drop-shadow(0 3px 6px rgba(0, 0, 0, .25)); opacity: .8;
   animation-name: dinheiro-atravessa; animation-timing-function: linear; animation-iteration-count: infinite;
   will-change: transform;
 }
 @keyframes dinheiro-atravessa {
   0%   { transform: translate3d(0, 0, 0) rotate(0deg); }
   50%  { transform: translate3d(55vw, -8px, 0) rotate(20deg); }
-  100% { transform: translate3d(112vw, 4px, 0) rotate(40deg); }
+  100% { transform: translate3d(calc(100vw + 220px), 4px, 0) rotate(40deg); }
 }
 @media (prefers-reduced-motion: reduce) {
   .cab-dinheiro span { animation-play-state: paused; }
