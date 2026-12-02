@@ -430,8 +430,8 @@
     const itens = [[4, 92, 22, -3, -18, "v"], [18, 46, 17, -11, 0, "m"], [30, 104, 26, -7, 14, "a"], [46, 40, 19, -2, 0, "m"], [57, 88, 24, -15, -10, "v"],
       [72, 50, 18, -6, 0, "m"], [82, 98, 27, -19, 20, "a"], [10, 54, 21, -14, 0, "m"], [38, 84, 23, -21, -24, "v"], [64, 36, 16, -9, 0, "m"],
       [90, 70, 20, -12, 8, "v"], [24, 76, 28, -24, 30, "a"]];
-    return `<div class="login-dinheiro" aria-hidden="true">${itens.map(([x, w, d, t, r, k]) =>
-      `<span style="left:${x}%;width:${Math.round(w * 1.5)}px;height:${Math.round((k === "m" ? w : w * 0.53) * 1.5)}px;animation-duration:${d}s;animation-delay:${t}s;--rot:${r}deg">${k === "m" ? moeda : nota(k === "v" ? "#2f9e6b" : "#2b7fb8")}</span>`).join("")}</div>`;
+    return `<div class="login-dinheiro" aria-hidden="true">${itens.map(([x, w, d, t, r, k], i) =>
+      `<span style="left:${x}%;top:${(i * 37 + 8) % 92}%;width:${Math.round(w * 1.5)}px;height:${Math.round((k === "m" ? w : w * 0.53) * 1.5)}px;animation-duration:${d * 1.8}s;animation-delay:${t * 1.8}s;--rot:${r}deg">${k === "m" ? moeda : nota(k === "v" ? "#2f9e6b" : "#2b7fb8")}</span>`).join("")}</div>`;
   }
   // O mesmo dinheiro, mais pequeno, a atravessar devagar o fundo do cabeçalho do painel (da esquerda para a direita)
   function dinheiroCabecalho() {
@@ -442,7 +442,7 @@
       [66, 42, 44, -40, 8], [26, 38, 46, -6, 26]];
     return `<div class="cab-dinheiro" aria-hidden="true">${pos.map(([y, w, d, t, r], i) => {
       const moeda = (tipos[i] || "").includes("<circle cx=\"32\"");
-      return `<span style="top:${y}%;width:${Math.round(w * 1.6)}px;height:${Math.round((moeda ? w : w * 0.53) * 1.6)}px;animation-duration:${d}s;animation-delay:${t}s;--rot:${r}deg">${tipos[i] || ""}</span>`;
+      return `<span style="top:${y}%;left:${(i * 29 + 5) % 95}%;width:${Math.round(w * 1.6)}px;height:${Math.round((moeda ? w : w * 0.53) * 1.6)}px;animation-duration:${d * 2}s;animation-delay:${t * 2}s;--rot:${r}deg">${tipos[i] || ""}</span>`;
     }).join("")}</div>`;
   }
 
