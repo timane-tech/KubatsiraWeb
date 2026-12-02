@@ -766,7 +766,8 @@ const Dados = (() => {
     return r.length ? Number(r[0].id) : 0;
   }
 
-  async function pedirEmprestimo(clienteId, capital, modalidade, bensGarantia, criadoPor) {
+  // dataPedidoISO: dia do pedido (por omissão hoje); pode ser até Regras.DIAS_PEDIDO_ANTES dias antes de hoje
+  async function pedirEmprestimo(clienteId, capital, modalidade, bensGarantia, criadoPor, dataPedidoISO) {
     const ev = Regras.validarValor(capital);
     if (ev) return { ok: false, msg: ev };
     if (modalidade !== "PARCELADO" && modalidade !== "UNICO") return { ok: false, msg: "Escolha a modalidade de pagamento." };
@@ -777,7 +778,10 @@ const Dados = (() => {
     if (porPagar) return { ok: false, msg: "O cliente ainda tem prestações por pagar. Pague toda a dívida antes de um novo crédito." };
 
     capital = Regras.arredondar(capital);
-    const hoje = Regras.hojeISO();
+    const hojeReal = Regras.hojeISO(), minimo = Regras.somaDias(hojeReal, -Regras.DIAS_PEDIDO_ANTES);
+    const hoje = dataPedidoISO || hojeReal;   // data do pedido
+    if (hoje > hojeReal || hoje < minimo)
+      return { ok: false, msg: "A data do pedido tem de estar entre " + Regras.data(minimo) + " e " + Regras.data(hojeReal) + " (até " + Regras.DIAS_PEDIDO_ANTES + " dias antes de hoje)." };
     const r = await DB.executar(
       "INSERT INTO emprestimos (cliente_id, valor_solicitado, taxa_assistencia, valor_total, tipo_pagamento, data_solicitacao, bens_garantia, status, criado_por) " +
       "VALUES (?, ?, ?, ?, ?, ?, ?, 'PENDENTE', ?) RETURNING id",
@@ -803,7 +807,10 @@ const Dados = (() => {
 
     let poupanca = await poupancaSaldo(emp.clienteId);
 
-    const dataAp = dataAprovacaoISO || hoje;
+    const dataAp = dataAprovacaoISO || (emp.dataPedido && emp.dataPedido < hoje ? emp.dataPedido : hoje);
+    const maxAp = limite < hoje ? limite : hoje;
+    if (emp.dataPedido && (dataAp < emp.dataPedido || dataAp > maxAp))
+      return { ok: false, msg: "A data de aprovação tem de estar entre " + Regras.data(emp.dataPedido) + " (data do pedido) e " + Regras.data(maxAp) + "." };
     const horaAgora = new Date().toTimeString().slice(0, 8);
     const comandos = [];
     comandos.push({

@@ -1942,14 +1942,17 @@
 
   function aprovarBloco(e) {
     if (!pode("APROVACOES")) return `<p class="sub" style="text-align:center;margin-top:14px">Pedido à espera de aprovação.</p>`;
-    const hoje = R.hojeISO();
+    const hoje = R.hojeISO(), limite = R.limiteAprovacao(e.dataPedido);
+    const maxAp = limite < hoje ? limite : hoje;
+    const padrao = e.dataPedido > maxAp ? maxAp : e.dataPedido;   // a data do pedido aparece já escolhida
     return `
       <div class="seccao-titulo" style="margin-left:0">Decidir pedido</div>
       <div class="campo"><label>Valor a aprovar (MT)</label><input id="ap-valor" type="number" inputmode="decimal" value="${e.capital}"></div>
       <div class="campo"><label>Modalidade</label>
         <select id="ap-mod"><option value="PARCELADO" ${e.modalidade === "PARCELADO" ? "selected" : ""}>6 prestações (5/5 dias)</option>
         <option value="UNICO" ${e.modalidade === "UNICO" ? "selected" : ""}>Única (30 dias)</option></select></div>
-      <div class="campo"><label>Data de aprovação</label><input id="ap-data" type="date" value="${hoje}" max="${hoje}" min="${e.dataPedido}"></div>
+      <div class="campo"><label>Data de aprovação</label><input id="ap-data" type="date" value="${padrao}" max="${maxAp}" min="${e.dataPedido}">
+        <div class="explica">Por omissão, a data do pedido (${R.data(e.dataPedido)}). Pode escolher até ${R.data(maxAp)}.</div></div>
       <div id="ap-plano">${planoHtml(e.capital, e.modalidade, e.dataPedido)}</div>
       <div class="btn-linha">
         <button class="btn perigo" id="ap-rej">Rejeitar</button>
@@ -1963,7 +1966,7 @@
     $("ap-valor").oninput = atualizarPlano;
     $("ap-mod").onchange = atualizarPlano;
     $("ap-ok").onclick = async () => {
-      if (!validarCampos(Val.credito("ap-valor"), Val.data("ap-data", "a data de aprovação", { min: e.dataPedido, max: R.hojeISO() }))) return;
+      if (!validarCampos(Val.credito("ap-valor"), Val.data("ap-data", "a data de aprovação", { min: e.dataPedido, max: R.limiteAprovacao(e.dataPedido) < R.hojeISO() ? R.limiteAprovacao(e.dataPedido) : R.hojeISO() }))) return;
       const valor = lerNumero("ap-valor");
       const mod = $("ap-mod").value, data = $("ap-data").value;
       // A confirmação usa a mesma folha: depois dela o formulário (e o botão "Aprovar") já não existe,
@@ -2017,6 +2020,8 @@
       <div class="campo"><label>Modalidade</label>
         <select id="pd-mod"><option value="PARCELADO">6 prestações (5 em 5 dias)</option><option value="UNICO">Prestação única (30 dias)</option></select></div>
       <div class="campo"><label>Bens dados como garantia</label><textarea id="pd-garantia" rows="2" placeholder="ex.: Geleira, televisor"></textarea></div>
+      <div class="campo"><label>Data do pedido</label><input id="pd-data" type="date" value="${R.hojeISO()}" min="${R.somaDias(R.hojeISO(), -R.DIAS_PEDIDO_ANTES)}" max="${R.hojeISO()}">
+        <div class="explica">Até ${R.DIAS_PEDIDO_ANTES} dias antes de hoje. Ao aprovar, esta data aparece já escolhida.</div></div>
       <div id="pd-sim" class="cartao" style="display:none;background:var(--fundo)"></div>
       <div class="erro-msg" id="pd-erro"></div>
       <button class="btn" id="pd-btn">Enviar pedido</button>`);
@@ -2026,15 +2031,16 @@
       const sim = $("pd-sim");
       sim.style.cssText = "";
       sim.className = "";
-      sim.innerHTML = planoHtml($("pd-valor").value, $("pd-mod").value, R.hojeISO());
+      sim.innerHTML = planoHtml($("pd-valor").value, $("pd-mod").value, $("pd-data").value || R.hojeISO());
     };
-    $("pd-valor").oninput = simular; $("pd-mod").onchange = simular;
+    $("pd-valor").oninput = simular; $("pd-mod").onchange = simular; $("pd-data").onchange = () => { if ($("pd-valor").value) simular(); };
     $("pd-btn").onclick = async () => {
       if (!validarCampos(Val.credito("pd-valor"), Val.texto("pd-mod", "a modalidade", 1),
-        Val.texto("pd-garantia", "os bens dados como garantia", 3, 300))) return;
+        Val.texto("pd-garantia", "os bens dados como garantia", 3, 300),
+        Val.data("pd-data", "a data do pedido", { min: R.somaDias(R.hojeISO(), -R.DIAS_PEDIDO_ANTES), max: R.hojeISO() }))) return;
       $("pd-btn").disabled = true;
       try {
-        const r = await Dados.pedirEmprestimo(cl.id, lerNumero("pd-valor"), $("pd-mod").value, $("pd-garantia").value, nomeRegisto());
+        const r = await Dados.pedirEmprestimo(cl.id, lerNumero("pd-valor"), $("pd-mod").value, $("pd-garantia").value, nomeRegisto(), $("pd-data").value);
         if (!r.ok) { $("pd-erro").textContent = r.msg; $("pd-btn").disabled = false; return; }
         fecharFolha(); toast(r.msg);
       } catch (e) { $("pd-erro").textContent = e.message; $("pd-btn").disabled = false; }
@@ -3276,7 +3282,7 @@
     "Modalidades: (1) Prestação única, a pagar 30 dias após o pedido; (2) Parcelado: 6 prestações de 5 em 5 dias, a contar da data do pedido. " +
     "Multa por atraso: 2% do valor da prestação por cada dia de atraso. " +
     "Um cliente só pode pedir novo crédito depois de pagar toda a dívida e se não tiver outro pedido à espera. " +
-    "Um pedido fica PENDENTE até o Administrador o aprovar ou rejeitar; se não for aprovado em 5 dias, é cancelado. " +
+    "Um pedido fica PENDENTE até o Administrador o aprovar ou rejeitar; se não for aprovado em 15 dias a contar da data do pedido, é cancelado. Quem regista o pedido pode pôr a data do pedido até 15 dias antes de hoje; ao aprovar, essa data aparece como data de aprovação. " +
     "Só o Administrador aprova pedidos e regista pagamentos. Os bens de garantia são indicados em cada pedido.";
 
   function instrucoesIA() {
