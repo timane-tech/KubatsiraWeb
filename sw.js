@@ -2,12 +2,12 @@
  * Service worker: guarda a "casca" da app (HTML/CSS/JS/ícones) para abrir depressa e offline.
  * Os dados (consultas à Neon) NUNCA são guardados aqui — vão sempre à base de dados pela rede.
  */
-const CACHE = "kubatsira-v1.1.15-3";
+const CACHE = "kubatsira-v1.1.16";
 // Sem "./index.html": o Cloudflare responde a /index.html com um redirecionamento (307 -> /) e o Safari
 // recusa abrir uma página servida pelo service worker que veio de um redirecionamento
 // ("Response served by service worker has redirections"). A página é sempre a cópia de "./".
 const CASCA = [
-  "./", "./styles.css", "./dicionario.js", "./idioma.js", "./icones.js","./regras.js", "./db.js", "./dados.js", "./app.js",
+  "./", "./styles.css", "./dicionario.js", "./idioma.js", "./icones.js","./regras.js", "./db.js", "./dados.js", "./app.js", "./mexer.js",
   "./manifest.webmanifest", "./icons/icon-192.png", "./icons/icon-512.png",
   "./icons/maskable-512.png", "./icons/apple-touch-180.png",
 ];
